@@ -578,3 +578,53 @@ a.dd-tk { display: block; text-decoration: none; color: inherit; }
 /* v2.6.1 里程緩衝設定 */
 .dr-mile { flex-wrap: wrap; align-items: flex-end; }
 .dr-mile .form-group { flex: 1 1 140px; }
+/* v2.7 EBO Daily Update */
+.eb-form { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 14px 0 4px; }
+.eb-form > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--accent); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.eb-fr { border-top: 1px solid var(--border); padding: 8px 0; }
+.eb-fr:first-of-type { margin-top: 8px; }
+.eb-fr .dr-check { flex-wrap: wrap; }
+.eb-fields { padding: 6px 0 4px 26px; }
+.eb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
+.eb-grid label, .eb-tl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.eb-tl { margin-bottom: 8px; }
+.eb-tl textarea { resize: vertical; font-family: inherit; }
+.eb-pair { display: flex; align-items: center; gap: 6px; }
+.eb-pair input { min-width: 0; flex: 1; }
+.eb-pair i { color: var(--text-muted); font-style: normal; }
+.eb-h { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.eb-h.ok { border-color: var(--accent3); color: var(--accent3); }
+.eb-h.mid { border-color: var(--accent); color: var(--accent); }
+.eb-h.bad { border-color: var(--accent2); color: #ff7b6b; background: rgba(192,57,43,.15); }
+.eb-h.done { border-color: #5b8def; color: #8fb1ff; }
+.eb-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+.eb-bar label { display: flex; align-items: center; gap: 6px; }
+.eb-warn { color: #ff7b6b; font-weight: 700; margin-left: 4px; }
+.eb-fabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.eb-fab { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.eb-fab > b { color: var(--accent); margin-right: 6px; }
+.eb-fab > span { font-size: 12px; color: var(--text-muted); }
+.eb-nums { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0 6px; text-align: center; font-size: 11px; color: var(--text-muted); }
+.eb-nums b { display: block; font-size: 18px; color: var(--text); }
+.eb-nums .ok b { color: var(--accent3); } .eb-nums .mid b { color: var(--accent); } .eb-nums .bad b { color: #ff7b6b; }
+.eb-onsite { font-size: 12px; color: var(--text-muted); }
+.eb-onsite-ed { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 4px 0; }
+.eb-onsite-ed label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.eb-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.eb-card.edit { border-color: var(--accent); }
+.eb-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.eb-top > b { color: var(--accent); font-size: 15px; }
+.eb-top .btn { margin-left: auto; }
+.eb-tk { font-size: 12px; color: var(--text); text-decoration: none; border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; display: inline-flex; align-items: center; gap: 4px; }
+.eb-steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.eb-st { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--surface3); color: var(--text-muted); }
+.eb-st.ok { background: rgba(39,174,96,.18); color: #5fd38d; } .eb-st.mid { background: rgba(232,193,74,.15); color: var(--accent); }
+.eb-st.bad { background: rgba(192,57,43,.2); color: #ff7b6b; } .eb-st.na { opacity: .6; }
+.eb-txt { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+.eb-txt i { display: block; font-style: normal; font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+.eb-orig { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+.eb-zh { color: var(--text); }
+.eb-upd { margin-top: 6px; }
+.eb-ship td, .eb-ship th { white-space: nowrap; font-size: 12px; }
+.eb-ship input { min-width: 90px; }
+.eb-bar label { white-space: nowrap; }

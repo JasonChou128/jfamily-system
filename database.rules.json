@@ -6,7 +6,7 @@
       ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === $uid && ((!data.exists() && newData.child('role').val() === 'pending') || (data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('tier').val() === data.child('tier').val() && newData.child('report').val() === data.child('report').val() && newData.child('inv').val() === data.child('inv').val()))))",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === $uid && ((!data.exists() && newData.child('role').val() === 'pending') || (data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('tier').val() === data.child('tier').val() && newData.child('report').val() === data.child('report').val() && newData.child('inv').val() === data.child('inv').val() && newData.child('ebo').val() === data.child('ebo').val()))))",
         "pass": {
           ".validate": false
         }
@@ -93,7 +93,7 @@
       ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')"
     },
     "fabTickets": {
-      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')",
+      ".read": "(auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')) || (auth != null && root.child('users').child(auth.uid).child('role').val() === 'partner')",
       ".write": false
     },
     "stats": {
@@ -113,6 +113,35 @@
       ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
       "$uid": {
         ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng') && auth.uid === $uid"
+      }
+    },
+    "ebo": {
+      ".read": "(auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')) || (auth != null && root.child('users').child(auth.uid).child('role').val() === 'partner')",
+      "robots": {
+        ".write": "(auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')) || (auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && ((root.child('users').child(auth.uid).child('tier').isNumber() && root.child('users').child(auth.uid).child('tier').val() >= 3) || root.child('users').child(auth.uid).child('ebo').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'partner' && root.child('users').child(auth.uid).child('ebo').val() === true)))"
+      },
+      "fabs": {
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && ((root.child('users').child(auth.uid).child('tier').isNumber() && root.child('users').child(auth.uid).child('tier').val() >= 3) || root.child('users').child(auth.uid).child('ebo').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'partner' && root.child('users').child(auth.uid).child('ebo').val() === true))"
+      },
+      "ship": {
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && ((root.child('users').child(auth.uid).child('tier').isNumber() && root.child('users').child(auth.uid).child('tier').val() >= 3) || root.child('users').child(auth.uid).child('ebo').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'partner' && root.child('users').child(auth.uid).child('ebo').val() === true))"
+      },
+      "daily": {
+        "$d": {
+          ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && ((root.child('users').child(auth.uid).child('tier').isNumber() && root.child('users').child(auth.uid).child('tier').val() >= 3) || root.child('users').child(auth.uid).child('ebo').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'partner' && root.child('users').child(auth.uid).child('ebo').val() === true))",
+          "onsite": {
+            ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')"
+          }
+        }
+      },
+      "template": {
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'"
+      },
+      "tplInfo": {
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'"
+      },
+      "headerMap": {
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'"
       }
     }
   }

@@ -215,3 +215,21 @@ tracking 新增 notes 子節點（沿用既有安全規則，不需重新發布�
 
 1. 油資報表網頁不再另列 Google 公里與緩衝欄，只在表格下方顯示里程規則；匯出的 Excel 不加註記，行車公里數改以公式呈現（例如 =ROUNDUP(14.9+5+14.9+5,0)）。
 2. 總覽費用標示「估算」；24 小時 PC 月報的費用改為「本月費用（估算）」並註明實際以報帳為準。
+
+## v2.7：EBO Daily Update 與外部合作夥伴（2026-11-15）
+
+| 檔案 | 修改內容 |
+|---|---|
+| js/ebo-core.js | 新檔（網頁與 24 小時 PC 共用，PC 版 ebo-core.mjs）：依欄名解析原廠 Daily Update 範本（可用欄位名稱對照表）、初次匯入機台／Fab／Shipment List、依機台數動態重建列並放回 LEGEND、延伸條件式格式與下拉選單、改寫摘要公式範圍、填入報告日期／回報人／今日重點、重建 Shipment List；djb2 雜湊判斷英文翻譯是否對應目前中文 |
+| js/ebo.js | 新檔：🤖 EBO 頁（Fab 摘要、今日重點英文編輯與 Claude 草稿、ONSITE 名單、機台卡片含 FMX 工單燈號、Shipment List 編輯、匯出原廠格式 YYYYMMDD_EBO_AGV_Daily_Update.xlsx、主管設定：上傳範本／案場對應／欄位名稱對照）；工作日報 EBO 區塊；合作夥伴看英文介面 |
+| js/dailyreport.js | EBO 案場的日報新增「EBO 機台進度」區塊（預設收合，勾選今天處理的機台更新）；送出後較新的日報才覆蓋機台狀態，並寫入當天 ONSITE 名單；成員設定表只列 GBG 成員 |
+| js/perm.js | 新增 isPartner、canEbo（副管理以上或勾選 EBO 匯出） |
+| js/admin.js | 帳號管理新增「EBO 匯出」勾選與「外部合作夥伴」身分 |
+| js/fabtickets.js | 合作夥伴看英文介面 |
+| index.html | 新增 EBO 頁籤；合作夥伴只顯示 EBO 與 FMX Issue Ticket，不載入日報等資料 |
+| css/style.css | 新增 eb-* 樣式 |
+| database.rules.json | 新增 ebo 節點規則（GBG 成員與合作夥伴可讀；ebo/daily、fabs、ship 限 EBO 匯出權限；ONSITE 名單 GBG 成員可寫；範本與對照表限主管）；fabTickets 開放合作夥伴讀取；成員不能自行修改 ebo 權限 |
+
+24 小時 PC：新增 ebo-sync.js、ebo-core.mjs，run-fabsync.bat 加入 ebo-sync.js（每小時匯入翻譯、重算 ONSITE、產生 ebo-pending.json）。
+Claude 排程「EBO 翻譯與每日重點草稿」每天 11:05／16:05／21:05（台北）讀 ebo-pending.json，寫 ebo-translated.json。
+新增資料節點：ebo/robots、ebo/fabs、ebo/ship、ebo/daily、ebo/template、ebo/tplInfo、ebo/headerMap。users 新增 ebo（EBO 匯出）；role 新增 'partner'。

@@ -62,18 +62,19 @@
     </div>
     <div class="topbar-right">
       <div class="topbar-time" id="topTime">--:--:--</div>
-      <button class="logout-btn" onclick="doLogout()">登出</button>
+      <button class="logout-btn" onclick="doLogout()" data-en="Log out">登出</button>
     </div>
   </div>
 
   <div class="nav-tabs">
-    <div class="nav-tab active" onclick="switchTab('dashboard',this)">📊 總覽</div>
+    <div class="nav-tab active" data-tab="dashboard" onclick="switchTab('dashboard',this)">📊 總覽</div>
     <div class="nav-tab" data-tab="report" onclick="switchTab('report',this)">📝 工作日報</div>
     <div class="nav-tab" data-tab="track" onclick="switchTab('track',this)">📌 待追蹤</div>
     <div class="nav-tab" data-tab="tickets" onclick="switchTab('tickets',this)">🎫 FMX Issue Ticket</div>
+    <div class="nav-tab" data-tab="ebo" onclick="switchTab('ebo',this)">🤖 EBO</div>
     <div class="nav-tab" data-tab="fuel" onclick="switchTab('fuel',this)">⛽ 油資／支出</div>
     <div class="nav-tab jf-hidden" onclick="switchTab('attendance',this)">🕐 出勤打卡</div>
-    <div class="nav-tab" onclick="switchTab('inventory',this)">📦 物料管理</div>
+    <div class="nav-tab" data-tab="inventory" onclick="switchTab('inventory',this)">📦 物料管理</div>
     <div class="nav-tab jf-hidden" onclick="switchTab('calendar',this)">📅 行事曆</div>
     <div class="nav-tab" id="adminTab" data-tab="admin" onclick="switchTab('admin',this)" style="display:none">⚙️ 管理</div>
   </div>
@@ -100,6 +101,7 @@
     <div class="panel" id="panel-report"></div>
     <div class="panel" id="panel-track"></div>
     <div class="panel" id="panel-fuel"></div>
+    <div class="panel" id="panel-ebo"></div>
 
     <!-- ATTENDANCE -->
     <div class="panel" id="panel-attendance">
@@ -201,19 +203,19 @@
     <div class="panel" id="panel-tickets">
       <!-- v2.5：FMX Issue Ticket（Fabmatics Redmine，24 小時 PC 每天同步 4 次，只讀） -->
       <div class="card">
-        <div class="card-title"><span>🎫 FMX Issue Ticket</span><a class="btn btn-ghost btn-sm" href="https://redmine.fabmatics.com/issues?set_filter=1&amp;status_id=o" target="_blank" rel="noopener noreferrer">開啟 Redmine</a></div>
+        <div class="card-title"><span>🎫 FMX Issue Ticket</span><a class="btn btn-ghost btn-sm" href="https://redmine.fabmatics.com/issues?set_filter=1&amp;status_id=o" target="_blank" rel="noopener noreferrer" data-en="Open Redmine">開啟 Redmine</a></div>
         <div id="fabHead"><div class="empty-state"><div class="icon">⏳</div>載入中...</div></div>
         <div class="fb-filters">
           <select class="dr-in" id="fabFSite"></select>
           <select class="dr-in" id="fabFSt"></select>
           <select class="dr-in" id="fabFA"></select>
-          <label class="dr-check"><input type="checkbox" id="fabFGbg"> 只看等 GBG 回覆</label>
-          <label class="dr-check"><input type="checkbox" id="fabFClosed"> 顯示近 30 天結案</label>
+          <label class="dr-check"><input type="checkbox" id="fabFGbg"> <span data-en="Waiting for GBG only">只看等 GBG 回覆</span></label>
+          <label class="dr-check"><input type="checkbox" id="fabFClosed"> <span data-en="Show closed (30 days)">顯示近 30 天結案</span></label>
         </div>
-        <div class="fb-legend"><span><span class="fb-dot gbg"></span>等 GBG 回覆（最後留言為原廠）</span><span><span class="fb-dot wait-fab"></span>等原廠回覆（最後留言為 GBG）</span><span><span class="fb-over">逾期 N 天</span>超過到期日</span></div>
+        <div class="fb-legend"><span><span class="fb-dot gbg"></span><span data-en="Waiting for GBG (last comment by Fabmatics)">等 GBG 回覆（最後留言為原廠）</span></span><span><span class="fb-dot wait-fab"></span><span data-en="Waiting for Fabmatics (last comment by GBG)">等原廠回覆（最後留言為 GBG）</span></span><span><span class="fb-over" data-en="Overdue N d">逾期 N 天</span><span data-en="past due date">超過到期日</span></span></div>
       </div>
       <div id="fabList"></div>
-      <p class="dr-hint" style="margin:8px 4px 0">本頁只顯示資料。要回覆或修改工單，請點工單號碼到 Redmine，用自己的帳號登入操作。</p>
+      <p class="dr-hint" style="margin:8px 4px 0" data-en="Read-only view. Click a ticket number to open it in Redmine.">本頁只顯示資料。要回覆或修改工單，請點工單號碼到 Redmine，用自己的帳號登入操作。</p>
       <!-- 舊版內部票單（v2.5 起隱藏，資料保留） -->
       <div class="jf-hidden">
       <div class="ticket-filters">
@@ -231,7 +233,7 @@
       <div class="card" id="cardAccounts" hidden>
         <div class="card-title"><span>👥 帳號管理與權限</span></div>
         <p class="dr-hint" style="margin-bottom:12px">等級：1 工程師（只看自己）、2 助理（看全員、匯出、請假與停班管理）、3 副管理（再加客戶／案場／產品主檔）、4 主管（再加成員設定、系統設定、帳號、人力負荷）。「要填日報」未勾選者不列入應回報、未填提醒、週報出勤表與人力負荷。</p>
-        <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>姓名</th><th>Email</th><th>等級</th><th>要填日報</th><th>庫存管理</th><th>操作</th></tr></thead><tbody id="userList"></tbody></table></div>
+        <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>姓名</th><th>Email</th><th>等級</th><th>要填日報</th><th>庫存管理</th><th>EBO 匯出</th><th>操作</th></tr></thead><tbody id="userList"></tbody></table></div>
       </div>
       <div id="drAdminHost"></div>
       <div class="card" id="cardHolidays" hidden>
@@ -473,8 +475,9 @@ import { renderAttPunch, renderAttLog, doPunch as _dp, doFieldPunch as _dfp, sub
 import { renderInventory, adjustInv as _ai, editInv as _ei, deleteInv as _di, openInvModal as _oim, saveInv as _si } from './js/inventory.js';
 import { changeMonth as _cm, renderCalendar, openEventModal as _oem, saveEvent as _se, deleteEvent as _de, togglePicker as _tp, changePickerYear as _cpy, selectMonth as _sm, goToday as _gt, listenHolidays } from './js/calendar.js';
 import { filterTickets as _ft, renderTickets, openTicketDetail as _otd, advanceTicket as _at, deleteTicket as _dtk, openTicketModal as _otm, saveTicket as _stk, addComment as _ac, linkTicketToCalendar as _ltc, openEditTicket as _oet, saveEditTicket as _set } from './js/tickets.js';
-import { tierOf, canViewAll, canInv, isBoss } from './js/perm.js';
-import { startFab, bindFabPanel } from './js/fabtickets.js';
+import { tierOf, canViewAll, canInv, isBoss, isPartner } from './js/perm.js';
+import { startFab, bindFabPanel, setFabLang } from './js/fabtickets.js';
+import { startEbo, setEboUser } from './js/ebo.js';
 import { renderUserList, saveTier as _stier, toggleEditUser as _teu, saveUserEdit as _sue, toggleAdmin as _ta, deleteUser as _du, generateReport as _gr, initHolidayAdmin, renderHolidayAdmin, loadPresetHolidays as _lph, addManualHoliday as _amh, deleteHoliday as _dh } from './js/admin.js';
 
 let currentUser = null;
@@ -589,7 +592,7 @@ window.onFab = () => {
 const ENABLE_FAB = false;
 // v2.5：依權限等級顯示頁籤與管理卡片
 function applyGates(user) {
-  const av = ['🔧', '🔧', '📋', '🛡️', '👑'][tierOf(user)] || '🔧';
+  const av = isPartner(user) ? '🤝' : (['🔧', '🔧', '📋', '🛡️', '👑'][tierOf(user)] || '🔧');
   document.getElementById('topAvatar').textContent = av;
   document.getElementById('profileAvatarBig').textContent = av;
   document.getElementById('adminTab').style.display = canViewAll(user) ? '' : 'none';
@@ -597,6 +600,12 @@ function applyGates(user) {
   document.getElementById('cardAccounts').hidden = !isBoss(user);
   document.getElementById('cardHolidays').hidden = !isBoss(user);
   document.getElementById('cardExport').hidden = !isBoss(user);
+  // v2.7 外部合作夥伴：只顯示 EBO 與 FMX Issue Ticket
+  if (isPartner(user)) {
+    document.querySelectorAll('.nav-tab').forEach(t => { if (!['ebo', 'tickets'].includes(t.dataset.tab)) t.style.display = 'none'; });
+    document.querySelectorAll('[data-en]').forEach(e => { e.textContent = e.dataset.en; });
+    setFabLang(true);
+  }
 }
 function onLoginSuccess(user) {
   currentUser = user;
@@ -606,6 +615,12 @@ function onLoginSuccess(user) {
   document.getElementById('topUsername').textContent = user.name || user.email;
   applyGates(user);
   bindFabPanel();
+  if (isPartner(user)) {
+    // 合作夥伴：不載入日報、庫存、成員等資料（資料庫規則也不允許讀取）
+    startClock(); startFab(); startEbo(user);
+    window.switchTab('ebo', document.querySelector('.nav-tab[data-tab="ebo"]'));
+    return;
+  }
   // Show admin attendance controls
   if (user.role === 'admin') {
     document.getElementById('attMemberSel').style.display = '';
@@ -614,6 +629,7 @@ function onLoginSuccess(user) {
   startClock();
   initDailyReport(user);
   startListeners();
+  startEbo(user);
 }
 
 function startClock() {
@@ -646,7 +662,7 @@ function startListeners() {
   startFab();
   onValue(ref(db, 'users'), s => {
     users = s.val() || {};
-    if (users[currentUser.uid]) { currentUser = { ...currentUser, ...users[currentUser.uid] }; applyGates(currentUser); renderInventory(currentUser, inventory); }
+    if (users[currentUser.uid]) { currentUser = { ...currentUser, ...users[currentUser.uid] }; applyGates(currentUser); renderInventory(currentUser, inventory); setEboUser(currentUser); }
     renderUserList(currentUser, users);
     drSetUsers(users);
     // Update attendance member selector for admin

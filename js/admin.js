@@ -1,7 +1,7 @@
 import { db } from './config.js';
 import { ref, remove, update, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { statusLabel } from './tickets.js';
-import { TIERS, tierOf, needsReport, isBoss } from './perm.js';
+import { TIERS, tierOf, needsReport, isBoss, isPartner } from './perm.js';
 
 // ── 台灣官方假日預設資料（依行政院人事行政總處公告）──
 const TW_HOLIDAYS_PRESET = {
@@ -65,7 +65,7 @@ export function renderUserList(currentUser, users) {
   if (!currentUser || !isBoss(currentUser)) return;
   const self = uid => uid === currentUser.uid;
   document.getElementById('userList').innerHTML = Object.entries(users).sort((a, b) => (a[1].role === 'pending' ? 0 : 1) - (b[1].role === 'pending' ? 0 : 1) || tierOf(b[1]) - tierOf(a[1]) || String(a[1].name).localeCompare(String(b[1].name))).map(([uid, u]) => {
-    const t = tierOf(u), pend = u.role === 'pending';
+    const t = isPartner(u) ? 'P' : tierOf(u), pend = u.role === 'pending', part = isPartner(u);
     return `
     <tr>
       <td>
@@ -73,9 +73,10 @@ export function renderUserList(currentUser, users) {
         <input id="name-input-${uid}" value="${escA(u.name)}" style="display:none;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);font-size:13px;width:120px">
       </td>
       <td style="font-size:12px;color:var(--text-muted)">${escA(u.email)}</td>
-      <td>${pend ? '<span class="role-badge pending">待核准</span>' : `<select class="dr-in" id="tier-${uid}" ${self(uid) ? 'disabled title="不能變更自己的等級"' : ''}>${Object.entries(TIERS).map(([k, v]) => `<option value="${k}" ${+k === t ? 'selected' : ''}>${k} ${v}</option>`).join('')}</select>`}</td>
+      <td>${pend ? '<span class="role-badge pending">待核准</span>' : `<select class="dr-in" id="tier-${uid}" ${self(uid) ? 'disabled title="不能變更自己的等級"' : ''}>${Object.entries(TIERS).map(([k, v]) => `<option value="${k}" ${String(k) === String(t) ? 'selected' : ''}>${k} ${v}</option>`).join('')}<option value="P" ${part ? 'selected' : ''}>外部合作夥伴</option></select>`}</td>
       <td style="text-align:center">${pend ? '' : `<input type="checkbox" id="rep-${uid}" ${needsReport(u) ? 'checked' : ''}>`}</td>
       <td style="text-align:center">${pend ? '' : `<input type="checkbox" id="inv-${uid}" ${u.inv ? 'checked' : ''}>`}</td>
+      <td style="text-align:center">${pend ? '' : `<input type="checkbox" id="ebo-${uid}" ${u.ebo || (!part && tierOf(u) >= 3) ? 'checked' : ''} ${!part && tierOf(u) >= 3 ? 'disabled title="副管理以上本來就可以匯出"' : ''}>`}</td>
       <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <button id="edit-btn-${uid}" class="btn btn-ghost btn-sm" onclick="window.toggleEditUser('${uid}')">改名</button>
         <button id="save-btn-${uid}" class="btn btn-primary btn-sm" style="display:none" onclick="window.saveUserEdit('${uid}')">儲存姓名</button>
@@ -92,12 +93,21 @@ export function renderUserList(currentUser, users) {
 export async function saveTier(uid, currentUser, users) {
   if (!isBoss(currentUser)) return;
   const u = users[uid]; if (!u) return;
-  const tier = uid === currentUser.uid ? tierOf(u) : +document.getElementById('tier-' + uid).value;
+  const tv = uid === currentUser.uid ? String(tierOf(u)) : document.getElementById('tier-' + uid).value;
+  const ebo = document.getElementById('ebo-' + uid).checked && !document.getElementById('ebo-' + uid).disabled;
+  if (tv === 'P') {
+    // v2.7 外部合作夥伴：不填日報、不列入統計，只能看 EBO 與 FMX Issue Ticket
+    if (!isPartner(u) && !confirm(`將「${u.name}」設為外部合作夥伴？\n他將只能看到 EBO 與 FMX Issue Ticket，看不到日報、成員與其他資料。`)) { renderUserList(currentUser, users); return; }
+    try { await update(ref(db, `users/${uid}`), { role: 'partner', tier: null, report: false, inv: false, ebo }); alert(`已儲存：${u.name}　外部合作夥伴${ebo ? '・EBO 匯出' : ''}`); }
+    catch (e) { alert('儲存失敗：' + e.message); }
+    return;
+  }
+  const tier = +tv;
   const report = document.getElementById('rep-' + uid).checked, inv = document.getElementById('inv-' + uid).checked;
   if (uid !== currentUser.uid && tierOf(u) === 4 && tier < 4 && !confirm(`確定將「${u.name}」由主管降為 ${tier} ${TIERS[tier]}？`)) { renderUserList(currentUser, users); return; }
   try {
-    await update(ref(db, `users/${uid}`), { tier, role: tier === 4 ? 'admin' : 'eng', report, inv });
-    alert(`已儲存：${u.name}　${tier} ${TIERS[tier]}${report ? '' : '・不填日報'}${inv ? '・庫存管理' : ''}`);
+    await update(ref(db, `users/${uid}`), { tier, role: tier === 4 ? 'admin' : 'eng', report, inv, ebo: tier >= 3 ? null : ebo });
+    alert(`已儲存：${u.name}　${tier} ${TIERS[tier]}${report ? '' : '・不填日報'}${inv ? '・庫存管理' : ''}${ebo && tier < 3 ? '・EBO 匯出' : ''}`);
   } catch (e) { alert('儲存失敗：' + e.message); }
 }
 

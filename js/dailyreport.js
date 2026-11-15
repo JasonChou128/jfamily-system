@@ -5,6 +5,7 @@ import { buildWeekly } from './weekly-builder.js';
 import { tierOf, needsReport, canViewAll, canMaster, isBoss } from './perm.js';
 import { onFab, fabData, fabSiteStats, isMine, overdueDays, linkOf, ballDot, fmtTime } from './fabtickets.js';
 import { monthStats, bufCfg, claimKm, dayClaim } from './stats-core.js';
+import { eboForm, onEbo } from './ebo.js';
 import { ref, set, push, update, remove, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
 const DEFAULTS = {
@@ -31,6 +32,7 @@ let me = null, users = {}, master = { customers: {}, sites: {}, products: {} }, 
 let monthData = {}, unsubMonth = {};        // reports by month: { '2026-10': {id: report} }
 let exportLog = {};
 let editing = null;                          // { month, id }
+let editingEbo = null, formSeq = 0;          // v2.7：修改日報時原本的 EBO 更新；每開一次表單 +1
 let route = null, items = [''], exps = [], meta = [{ st: 'done' }];
 let equipment = {}, badges = {}, srLog = {};
 let tracking = {}, holidays = {}, workdays = {}, closures = {}, leaves = {}, tickets = {}, officeMode = false;
@@ -114,6 +116,7 @@ export function initDailyReport(currentUser) {
   watchMonth(ym(today()));
   watchMonth(ym(addDays(today().slice(0, 8) + '01', -1)));   // v2.6：總覽可切換上月
   onFab(() => renderDash());
+  onEbo(() => syncEbo());
   watchStats();
   resetForm();
 }
@@ -217,6 +220,7 @@ function buildPanels() {
     </div>
 
     </div>
+    <div id="drEbo"></div>
     <div class="dr-sec" id="drItemsLabel">處理事項 *</div>
     <div id="drSiteOpen"></div>
     <ol class="dr-items" id="drItems"></ol>
@@ -713,7 +717,7 @@ function renderExps() {
 
 function resetForm() {
   if (!me || !$('drDate')) return;
-  editing = null;
+  editing = null; editingEbo = null; formSeq++;
   $('drDate').value = today(); $('drUser').value = me.name || me.email;
   $('drStart').value = '09:00'; $('drEnd').value = '18:00'; $('drTravel').value = '0';
   $('drOvernight').checked = false; $('drDrive').checked = false; $('drRouteBox').hidden = true;
@@ -794,6 +798,9 @@ async function submit() {
     updatedAt: now, updatedBy: me.uid,
   };
   if (officeMode) rec.office = $('drOfficeSel').value || userOffice(rec.uid);
+  const ebo = officeMode ? null : eboForm.collect(); if (ebo) rec.ebo = ebo;
+  const eboLabel = formSiteLabel(), oldRec = editing ? ((monthData[editing.month] || {})[editing.id] || null) : null;
+  const oldLabel = oldRec && oldRec.site ? `${nm('customers', oldRec.cust)}／${nm('sites', oldRec.site)}` : '';
   if (drive) rec.route.legs = rec.route.legs.map(x => parseFloat(x) || 0);
   $('drSubmit').disabled = true;
   try {
@@ -814,6 +821,7 @@ async function submit() {
       if (p) await update(ref(db, `master/products/${rec.prod}`), { uses: (p.uses || 0) + 1 });
     }
     await syncTracking(rid, month, rec);
+    try { await eboForm.apply(rec, eboLabel, month, rid, oldRec, oldLabel, userName(rec.uid)); } catch (e) { toast('EBO 進度更新失敗：' + (e.message || e)); }
     if (rec.contact && rec.site) await update(ref(db, `master/sites/${rec.site}`), { lastContact: rec.contact });
     const st = rec.site && master.sites[rec.site];
     if (st && !st.prod && rec.prod) await update(ref(db, `master/sites/${rec.site}`), { prod: rec.prod });
@@ -876,7 +884,7 @@ function copyLine() {
 
 function loadForEdit(month, id) {
   const r = (monthData[month] || {})[id]; if (!r) return;
-  editing = { month, id, uid: r.uid };
+  editing = { month, id, uid: r.uid }; editingEbo = r.ebo || null; formSeq++;
   window.switchTab('report', document.querySelector('.nav-tab[data-tab="report"]'));
   $('drDate').value = r.date; $('drUser').value = userName(r.uid);
   setMode(isOfficeR(r)); if (isOfficeR(r) && r.office) $('drOfficeSel').value = r.office;
@@ -890,7 +898,7 @@ function loadForEdit(month, id) {
   items = (r.items || []).slice(); if (!items.length) items = [''];
   meta = items.map((_, i) => ({ st: 'done', ...((r.itemMeta || [])[i] || {}) }));
   exps = (r.exps || []).map(x => ({ cat: x.cat || (x.note ? '其他' : ''), amt: String(x.amt), note: x.note || '' }));
-  renderItems(); renderExps(); showHours(); if (r.drive) renderRoute();
+  renderItems(); renderExps(); showHours(); if (r.drive) renderRoute(); syncEbo(true);
   $('drSubmit').textContent = '儲存修改'; $('drFormTitle').textContent = '✏️ 修改工作日報';
   $('drForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -941,11 +949,15 @@ async function addNote(key, date) {
 const notesOf = t => Object.values(t.notes || {}).sort((a, b) => a.date.localeCompare(b.date) || (a.at || '').localeCompare(b.at || ''));
 function renderSiteOpen() {
   const box = $('drSiteOpen'); if (!box || !me) return;
+  syncEbo();
   const sid = officeMode ? '__none__' : $('drSite').value;
   const list = Object.entries(tracking).filter(([, t]) => t.site === sid && !t.closedAt && canEdit(t) && !(editing && t.rid === editing.id));
   box.innerHTML = list.length ? `<div class="dr-siteopen"><b>此案場尚有 ${list.length} 件待追蹤</b>` + list.map(([k, t]) =>
     `<div class="dr-siteopen-row"><span>${esc(t.text)}<span class="dr-hint">　${esc(userName(t.uid))}・${esc(t.date.slice(5).replace('-', '/'))} 起・${daysSince(t.date)} 天</span></span><span style="display:flex;gap:4px"><button type="button" class="btn btn-ghost btn-sm" data-note="${k}">更新進度</button><button type="button" class="btn btn-ghost btn-sm" data-close="${k}">結案</button></span></div>`).join('') + '</div>' : '';
 }
+// v2.7：EBO 案場顯示機台進度區塊
+const formSiteLabel = () => (!officeMode && $('drCust') && $('drSite').value) ? `${nm('customers', $('drCust').value)}／${nm('sites', $('drSite').value)}` : '';
+function syncEbo(force) { if ($('drEbo')) eboForm.render(formSiteLabel(), editingEbo, String(formSeq), force); }
 function renderTrack() {
   const out = $('drTrackOut'); if (!out || !me) return;
   const u = isMgr() ? $('drTrackUser').value : me.uid, mode = $('drTrackMode').value;
@@ -1849,7 +1861,7 @@ function renderMembers() {
     };
   }
   const o = offices();
-  tb.innerHTML = Object.entries(users).filter(([, u]) => u.role !== 'pending').map(([uid, u]) => `<tr>
+  tb.innerHTML = Object.entries(users).filter(([, u]) => u.role === 'admin' || u.role === 'eng').map(([uid, u]) => `<tr>
     <td>${esc(u.name)}</td>
     <td><input class="dr-in" data-cname="${uid}" value="${esc(u.cname || '')}" placeholder="${esc(u.name)}"></td>
     <td><select class="dr-in" data-office-of="${uid}">${Object.entries(o).map(([k, x]) => `<option value="${k}" ${(u.office || 'tf') === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
