@@ -141,6 +141,22 @@ export async function parseTemplate(ExcelJS, buf, aliases) {
       }
     }
   }
+  // 報告日期與今日重點（從 Excel 匯入更新時比對用）
+  out.summary = {}; out.reportDate = '';
+  for (let rr = 1; rr < A.L.row; rr++) {
+    const row = ws.getRow(rr), COLS = Math.max(ws.columnCount, ...Object.values(A.L.map));
+    for (let c = 1; c <= COLS; c++) {
+      const t = norm(cellText(row.getCell(c))); if (!t) continue;
+      let k = c + 1; while (k <= COLS && row.getCell(k).isMerged && row.getCell(k).master.address === row.getCell(c).master.address) k++;
+      const v = row.getCell(k);
+      if (t === 'reportdate') { const x = v.value; const d = x instanceof Date ? x : (x && x.result instanceof Date ? x.result : null); out.reportDate = d ? d.toISOString().slice(0, 10) : /^\d{4}-\d{2}-\d{2}/.test(cellText(v)) ? cellText(v).slice(0, 10) : ''; }
+      const val = () => cellText(v).trim();
+      if (/^highlights/.test(t)) out.summary.hl = val();
+      if (/^supportneeded/.test(t)) out.summary.sup = val();
+      if (/^plantomorrow/.test(t)) out.summary.plan = val();
+      if (/^general/.test(t)) out.summary.gen = val();
+    }
+  }
   out.info = { robots: Object.keys(out.robots).length, fabs: Object.keys(out.fabs).length, ship: Object.keys(out.ship).length };
   return out;
 }
@@ -282,6 +298,32 @@ export async function buildExport(ExcelJS, buf, D, aliases) {
   wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
   const out = await wb.xlsx.writeBuffer();
   return { buf: out, untranslated: untrans, rows: nRob };
+}
+
+// ── 從 Excel 匯入更新：比對檔案與目前資料 ──
+// 回傳 [{ kind:'robot'|'newRobot'|'ship'|'newShip'|'sum', id, label, f, cur, val }]
+const blank = v => v === undefined || v === null || v === '' || v === '—' || v === '-';
+const same = (a, b) => (blank(a) && blank(b)) || String(a ?? '').replace(/\r/g, '').trim() === String(b ?? '').replace(/\r/g, '').trim();
+export function diffImport(p, cur) {
+  const out = [], robots = cur.robots || {};
+  Object.entries(p.robots || {}).forEach(([rid, x]) => {
+    const r = robots[rid];
+    if (!r) { out.push({ kind: 'newRobot', id: rid, label: `${x.fab} ${x.mr}`, f: '', cur: '', val: x }); return; }
+    Object.keys(FIELDS).filter(k => k !== 'fab' && k !== 'mr').forEach(k => {
+      const now = TEXT_FIELDS.includes(k) ? (enText(r, k) ?? r[k]) : r[k];
+      let v = x[k]; if (NUM_FIELDS.includes(k)) v = blank(v) ? '' : Number(v);
+      if (!same(now, v) && !(NUM_FIELDS.includes(k) && Number(now) === Number(v) && !blank(now) && !blank(v))) out.push({ kind: 'robot', id: rid, label: `${r.fab} ${r.mr}`, f: k, cur: now ?? '', val: v ?? '', newer: r.upd && p.reportDate && r.upd.date > p.reportDate ? r.upd : null });
+    });
+  });
+  const ship = cur.ship || {}, byMr = {}; Object.entries(ship).forEach(([k, s]) => { byMr[mrKey(s.mr)] = k; });
+  Object.values(p.ship || {}).forEach(x => {
+    const k = byMr[mrKey(x.mr)];
+    if (!k) { out.push({ kind: 'newShip', id: mrKey(x.mr), label: x.mr, f: '', cur: '', val: x }); return; }
+    Object.keys(SHIP_FIELDS).filter(f => f !== 'mr').forEach(f => { if (!same(ship[k][f], x[f])) out.push({ kind: 'ship', id: k, label: ship[k].mr, f, cur: ship[k][f] ?? '', val: x[f] ?? '' }); });
+  });
+  const S = cur.summary || {};
+  ['hl', 'sup', 'plan', 'gen'].forEach(f => { if (p.summary && p.summary[f] !== undefined && !same(S[f], p.summary[f])) out.push({ kind: 'sum', id: f, label: 'Summary', f, cur: S[f] ?? '', val: p.summary[f] }); });
+  return out;
 }
 
 // ── 日報 → 機台：判斷這筆日報的 EBO 更新是否比目前資料新 ──

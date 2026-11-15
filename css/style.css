@@ -628,3 +628,14 @@ a.dd-tk { display: block; text-decoration: none; color: inherit; }
 .eb-ship td, .eb-ship th { white-space: nowrap; font-size: 12px; }
 .eb-ship input { min-width: 90px; }
 .eb-bar label { white-space: nowrap; }
+/* v2.7.1 EBO 匯入與修改紀錄 */
+.eb-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.eb-btns label.btn { cursor: pointer; }
+.eb-imp { border-color: var(--accent); }
+.eb-imp td { vertical-align: top; font-size: 12px; }
+.eb-v { white-space: pre-wrap; max-width: 320px; word-break: break-word; }
+tr.eb-old { opacity: .75; }
+.eb-hist { margin-top: 6px; }
+.eb-hrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+.eb-hrow .btn { margin-left: auto; }
+.eb-deleted { margin: -6px 0 16px; }

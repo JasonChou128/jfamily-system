@@ -233,3 +233,14 @@ tracking 新增 notes 子節點（沿用既有安全規則，不需重新發布�
 24 小時 PC：新增 ebo-sync.js、ebo-core.mjs，run-fabsync.bat 加入 ebo-sync.js（每小時匯入翻譯、重算 ONSITE、產生 ebo-pending.json）。
 Claude 排程「EBO 翻譯與每日重點草稿」每天 11:05／16:05／21:05（台北）讀 ebo-pending.json，寫 ebo-translated.json。
 新增資料節點：ebo/robots、ebo/fabs、ebo/ship、ebo/daily、ebo/template、ebo/tplInfo、ebo/headerMap。users 新增 ebo（EBO 匯出）；role 新增 'partner'。
+
+## v2.7.1：EBO 從 Excel 匯入更新、修改紀錄（2026-11-15）
+
+| 檔案 | 修改內容 |
+|---|---|
+| js/ebo-core.js | 解析檔案的報告日期與今日重點；新增 diffImport 比對檔案與系統資料（機台、Shipment List、今日重點） |
+| js/ebo.js | 「⬆ 從 Excel 匯入更新」（EBO 匯出權限）：先列出差異，系統資料比檔案新（例如之後的日報）或檔案日期與報告日期不同的項目預設不勾，勾選後才套用；機台與 Shipment List 的每次修改（日報、EBO 頁編輯、匯入、刪除、還原）寫入修改紀錄，可還原；可還原已刪除的機台 |
+| css/style.css | 匯入與修改紀錄樣式 |
+| database.rules.json | 新增 ebo/hist（只能新增、不能修改或刪除） |
+
+新增資料節點：ebo/hist/{機台或 _ship}/{編號}。範本更換與整批覆蓋仍限主管。

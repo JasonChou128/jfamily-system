@@ -142,6 +142,13 @@
       },
       "headerMap": {
         ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'"
+      },
+      "hist": {
+        "$k": {
+          "$h": {
+            ".write": "((auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')) || (auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && ((root.child('users').child(auth.uid).child('tier').isNumber() && root.child('users').child(auth.uid).child('tier').val() >= 3) || root.child('users').child(auth.uid).child('ebo').val() === true)) || (root.child('users').child(auth.uid).child('role').val() === 'partner' && root.child('users').child(auth.uid).child('ebo').val() === true)))) && !data.exists()"
+          }
+        }
       }
     }
   }

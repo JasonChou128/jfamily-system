@@ -3,7 +3,7 @@
 // 工程師在工作日報勾選今天處理的機台並更新進度 → 寫入 ebo/robots（較新的日報才覆蓋）與當天 ONSITE 名單
 // 中文的「目前狀態／下一步／問題」由 Claude 翻成英文（24 小時 PC 每小時同步：ebo-pending.json → ebo-translated.json）
 import { db, today } from './config.js';
-import { ref, onValue, update, set, get, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { ref, onValue, update, set, get, push, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import * as C from './ebo-core.js';
 import { canEbo, isBoss, isPartner } from './perm.js';
 import { fabData, onFab, ballDot, linkOf } from './fabtickets.js';
@@ -21,7 +21,10 @@ const LB = k => (isPartner(me) ? LABEL_EN : LABEL)[k];
 export const DEFAULT_SITE = { F20: 'tsmc／F20', F14: 'tsmc／F14A', F22: 'tsmc／F22A' };
 
 let me = null, E = { robots: {}, fabs: {}, ship: {}, daily: {}, headerMap: {}, tplInfo: null }, loaded = false, master = null;
-let selDate = today(), editRid = null, shipEdit = false;
+let selDate = today(), editRid = null, shipEdit = false, imp = null;
+// v2.7.1 修改紀錄：ebo/hist/{rid 或 _ship}/{id} = { at, by, byName, src, keys, before }
+const newHid = () => push(ref(db, 'ebo/hist')).key;
+const histOf = (src, r, keys) => ({ at: new Date().toISOString(), by: me.uid, byName: me.name || '', src, keys, before: Object.fromEntries(keys.filter(k => r && r[k] !== undefined && r[k] !== null).map(k => [k, r[k]])) });
 const subs = [];
 export const eboData = () => E;
 export const onEbo = fn => subs.push(fn);
@@ -115,6 +118,8 @@ export const eboForm = {
     Object.entries(rec.ebo || {}).forEach(([rid, v]) => {
       const r = E.robots[rid]; if (!r || !C.isNewer(r.upd, rec.date, rec.updatedAt)) return;
       PROG.forEach(k => { if (v[k] !== undefined) ups[`robots/${rid}/${k}`] = v[k]; });
+      const keys = [...PROG.filter(k => v[k] !== undefined && v[k] !== r[k]), 'upd'];
+      if (keys.length > 1) ups[`hist/${rid}/${newHid()}`] = { ...histOf('report', r, keys), by: rec.uid, byName: userName || '' };
       ups[`robots/${rid}/upd`] = { at: rec.updatedAt, by: rec.uid, byName: userName || '', date: rec.date, rep: `${month}/${id}` };
     });
     if (Object.keys(ups).length) await update(ref(db, 'ebo'), ups);
@@ -125,20 +130,20 @@ export const eboForm = {
 function bindEbo() {
   const p = $('panel-ebo'); if (!p || p.dataset.bound) return; p.dataset.bound = '1';
   p.addEventListener('click', onClick);
-  p.addEventListener('change', e => { if (e.target.id === 'ebDate') { selDate = e.target.value || today(); renderEbo(); } if (e.target.id === 'ebTplFile') onTemplateFile(e.target); });
+  p.addEventListener('change', e => { if (e.target.id === 'ebDate') { selDate = e.target.value || today(); renderEbo(); } if (e.target.id === 'ebTplFile') onTemplateFile(e.target); if (e.target.id === 'ebImpFile') onImportFile(e.target); if (e.target.id === 'ebImpAll') document.querySelectorAll('#ebImport [data-imp]').forEach(c => { c.checked = e.target.checked; }); });
 }
 export function renderEbo() {
   const p = $('panel-ebo'); if (!p || !me) return;
-  if (!p.innerHTML.trim()) p.innerHTML = `<div class="card" id="ebHead"></div><div id="ebSummary"></div><div id="ebRobots"></div><div class="card" id="ebShip"></div><div id="ebAdmin"></div>`;
+  if (!p.innerHTML.trim()) p.innerHTML = `<div class="card" id="ebHead"></div><div id="ebImport"></div><div id="ebSummary"></div><div id="ebRobots"></div><div class="card" id="ebShip"></div><div id="ebAdmin"></div>`;
   if (document.activeElement && p.contains(document.activeElement) && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && document.activeElement.type !== 'file') { renderEbo.pending = true; return; }
   const can = canEbo(me), un = untranslated(), d = (E.daily || {})[selDate] || {};
-  $('ebHead').innerHTML = `<div class="card-title"><span>🤖 EBO AGV / MR Daily Update</span>${can ? `<button class="btn btn-primary btn-sm" data-eb="export">⬇ ${T('匯出原廠格式', 'Export Daily Update (xlsx)')}</button>` : ''}</div>
+  $('ebHead').innerHTML = `<div class="card-title"><span>🤖 EBO AGV / MR Daily Update</span>${can ? `<span class="eb-btns"><label class="btn btn-ghost btn-sm">⬆ ${T('從 Excel 匯入更新', 'Import from Excel')}<input type="file" id="ebImpFile" accept=".xlsx" hidden></label><button class="btn btn-primary btn-sm" data-eb="export">⬇ ${T('匯出原廠格式', 'Export Daily Update (xlsx)')}</button></span>` : ''}</div>
     <div class="eb-bar"><label>${T('報告日期', 'Report date')} <input type="date" class="dr-in" id="ebDate" value="${esc(selDate)}"></label>
       <span class="dr-hint">${un ? `<span class="eb-warn">${T(`${un} 段中文尚未翻譯`, `${un} text(s) awaiting English translation`)}</span>${T('（Claude 每天 11:05／16:05／21:05 翻譯，約 15 分鐘後同步）', ' (translated 3× daily, Taiwan time 11:05 / 16:05 / 21:05)')}` : T('英文內容已齊', 'All texts in English')}${d.exp ? `　${T('上次匯出', 'Last export')}: ${esc(new Date(d.exp.at).toLocaleString(T('zh-TW', 'en-GB'), { hour12: false }))} ${esc(d.exp.byName || '')}` : ''}</span></div>
     <div class="eb-fabs">${fabList().map(f => { const c = fabCounts(f.code); return `<div class="eb-fab"><b>${esc(f.name || f.code)}</b><span>${esc(f.loc || '')}</span>
       <div class="eb-nums"><div><b>${c.n}</b>${T('台', 'Robots')}</div><div class="ok"><b>${c.handed}</b>${T('已交機', 'Handed over')}</div><div class="mid"><b>${c.comm}</b>${T('試車中', 'In comm.')}</div><div><b>${c.ns}</b>${T('未開始', 'Not started')}</div><div class="${c.risk ? 'bad' : ''}"><b>${c.risk}</b>${T('風險／卡關', 'At risk / Blocked')}</div></div>
       <div class="eb-onsite">ONSITE ${esc(selDate.slice(5).replace('-', '/'))}：${esc(onsiteNames(selDate, f.code) || '—')}</div></div>`; }).join('') || '<div class="dr-hint">' + T('尚未匯入 EBO 資料', 'No EBO data yet') + (isBoss(me) ? '：請在下方「EBO 設定」上傳原廠 Daily Update 檔' : '') + '</div>'}</div>`;
-  renderSummary(can, d); renderRobots(can); renderShip(can); renderAdmin();
+  renderImport(); renderSummary(can, d); renderRobots(can); renderShip(can); renderAdmin();
 }
 
 function renderSummary(can, d) {
@@ -158,7 +163,8 @@ function robotCard(r, can) {
       ${['fab', 'mr', 'sn', 'type', 'delivery', 'owner'].map(k => `<label>${LB(k)}<input class="dr-in" data-eb-f="${k}" value="${esc(r[k] || '')}"></label>`).join('')}</div>
       ${robotFields(r)}
       <div class="eb-grid">${C.TEXT_FIELDS.map(f => `<label class="eb-tl">${LB(f)}${T('（英文，可手動修改翻譯）', ' (English)')}<textarea class="dr-in" rows="2" data-eb-en="${f}">${esc(C.enText(r, f) ?? '')}</textarea></label>`).join('')}</div>
-      <div class="dr-actions"><button class="btn btn-primary btn-sm" data-eb="saveRobot">${T('儲存', 'Save')}</button><button class="btn btn-ghost btn-sm" data-eb="cancelRobot">${T('取消', 'Cancel')}</button><button class="btn btn-danger btn-sm" data-eb="delRobot">${T('刪除機台', 'Delete robot')}</button></div></div>`;
+      <div class="dr-actions"><button class="btn btn-primary btn-sm" data-eb="saveRobot">${T('儲存', 'Save')}</button><button class="btn btn-ghost btn-sm" data-eb="cancelRobot">${T('取消', 'Cancel')}</button><button class="btn btn-danger btn-sm" data-eb="delRobot">${T('刪除機台', 'Delete robot')}</button></div>
+      <div class="eb-hist" id="ebHist-${esc(r.rid)}"><span class="dr-hint">${T('載入修改紀錄…', 'Loading history…')}</span></div></div>`;
   return `<div class="eb-card" data-rid="${esc(r.rid)}">
     <div class="eb-top"><b>${esc(r.mr)}</b><span class="eb-h ${healthCls(r.health)}">${esc(r.health || '—')}</span><span class="dr-hint">${esc(r.type || '')}${r.sn && r.sn !== 'tbd' ? ' · SN ' + esc(r.sn) : ''} · ${esc(r.delivery || '')}</span>${tk}
       ${can ? `<button class="btn btn-ghost btn-sm" data-eb="editRobot">${T('編輯', 'Edit')}</button>` : ''}</div>
@@ -168,10 +174,22 @@ function robotCard(r, can) {
     <div class="eb-txt"><div><i>Status</i>${tx('status')}</div><div><i>Next</i>${tx('next')}</div><div><i>Issues</i>${tx('issues')}</div></div>
     ${r.upd ? `<div class="dr-hint eb-upd">${T('最後更新', 'Last update')}: ${esc(r.upd.byName || '')} ${esc(String(r.upd.date || '').slice(5).replace('-', '/'))}</div>` : ''}</div>`;
 }
+const SRC = { report: ['日報', 'daily report'], edit: ['EBO 頁編輯', 'edited'], import: ['Excel 匯入', 'Excel import'], delete: ['刪除', 'deleted'], revert: ['還原', 'reverted'] };
+async function loadHist(path, el, kind) {
+  try {
+    const sn = await get(query(ref(db, `ebo/hist/${path}`), orderByKey(), limitToLast(10)));
+    const list = Object.entries(sn.val() || {}).reverse();
+    el.innerHTML = `<div class="dr-sec" style="margin-top:8px">${T('修改紀錄（最近 10 筆）', 'History (last 10)')}</div>` + (list.length ? list.map(([hid, h]) => `<div class="eb-hrow"><span>${esc(new Date(h.at).toLocaleString(T('zh-TW', 'en-GB'), { hour12: false }))} · ${esc(h.byName || '')} · ${esc(T(...(SRC[h.src] || [h.src, h.src])))}</span>
+      <span class="dr-hint">${kind === 'ship' ? '' : esc((h.keys || []).filter(k => k !== 'upd' && k !== 'en').map(k => `${LB(k) || k}: ${h.before && h.before[k] !== undefined ? h.before[k] : '—'}`).join('；').slice(0, 220))}</span>
+      <button class="btn btn-ghost btn-sm" data-eb="${kind === 'ship' ? 'revertShip' : 'revert'}" data-h="${esc(hid)}">${T('還原到這次修改前', 'Restore to before this')}</button></div>`).join('') : `<div class="dr-hint">${T('尚無紀錄', 'No history')}</div>`);
+  } catch (e) { el.innerHTML = `<div class="dr-hint">${T('無法讀取修改紀錄', 'Cannot read history')}</div>`; }
+}
 function renderRobots(can) {
   const fl = fabList();
   $('ebRobots').innerHTML = fl.map(f => `<div class="card"><div class="card-title"><span>▌ ${esc(f.name || f.code)} · ${esc(f.loc || '')}</span>${can ? `<button class="btn btn-ghost btn-sm" data-eb="addRobot" data-fab="${esc(f.code)}">${T('新增機台', 'Add robot')}</button>` : ''}</div>
     ${robotsOf(f.code).map(r => robotCard(r, can)).join('') || `<div class="dr-hint">${T('尚無機台', 'No robots')}</div>`}</div>`).join('');
+  if (can) $('ebRobots').insertAdjacentHTML('beforeend', `<div class="eb-deleted" id="ebDeleted"><button class="btn btn-ghost btn-sm" data-eb="showDeleted">${T('還原已刪除的機台', 'Restore a deleted robot')}</button></div>`);
+  if (can && editRid) { const el = $('ebHist-' + editRid); if (el) loadHist(editRid, el, 'robot'); }
 }
 
 function renderShip(can) {
@@ -180,7 +198,8 @@ function renderShip(can) {
   $('ebShip').innerHTML = `<div class="card-title"><span>🚚 Shipment List</span>${can ? (shipEdit ? `<span><button class="btn btn-ghost btn-sm" data-eb="addShip">${T('新增一列', 'Add row')}</button> <button class="btn btn-primary btn-sm" data-eb="saveShip">${T('儲存', 'Save')}</button> <button class="btn btn-ghost btn-sm" data-eb="cancelShip">${T('取消', 'Cancel')}</button></span>` : `<button class="btn btn-ghost btn-sm" data-eb="editShip">${T('編輯', 'Edit')}</button>`) : ''}</div>
     <div style="overflow-x:auto"><table class="data-table eb-ship"><thead><tr>${keys.map(k => `<th>${esc(C.SHIP_FIELDS[k])}</th>`).join('')}${shipEdit ? '<th></th>' : ''}</tr></thead><tbody>
     ${list.map(s => `<tr data-k="${esc(s.k)}">${keys.map(k => shipEdit ? `<td><input class="dr-in" data-sf="${k}" value="${esc(s[k] || '')}"></td>` : `<td>${esc(s[k] || '—')}</td>`).join('')}${shipEdit ? `<td><button class="btn btn-danger btn-sm" data-eb="delShip">${T('刪除', 'Delete')}</button></td>` : ''}</tr>`).join('') || `<tr><td colspan="${keys.length}" class="dr-hint">${T('尚無資料', 'No data')}</td></tr>`}
-    </tbody></table></div>`;
+    </tbody></table></div>${can && shipEdit ? '<div class="eb-hist" id="ebHistShip"></div>' : ''}`;
+  if (can && shipEdit) loadHist('_ship', $('ebHistShip'), 'ship');
 }
 
 function renderAdmin() {
@@ -219,7 +238,16 @@ async function onClick(e) {
     else if (a === 'editRobot') { editRid = rid; renderEbo(); }
     else if (a === 'cancelRobot') { editRid = null; renderEbo(); }
     else if (a === 'saveRobot') await saveRobot(card, rid);
-    else if (a === 'delRobot') { if (confirm(T('刪除這台機台？', 'Delete this robot?'))) { await set(ref(db, `ebo/robots/${rid}`), null); editRid = null; } }
+    else if (a === 'delRobot') { if (confirm(T('刪除這台機台？（可在修改紀錄還原）', 'Delete this robot? (can be restored from history)'))) { const r = E.robots[rid]; await update(ref(db, 'ebo'), { [`hist/${rid}/${newHid()}`]: histOf('delete', r, Object.keys(r)), [`robots/${rid}`]: null }); editRid = null; } }
+    else if (a === 'revert') await revertRobot(rid, b.dataset.h);
+    else if (a === 'revertShip') await revertShip(b.dataset.h);
+    else if (a === 'showDeleted') {
+      const all = (await get(ref(db, 'ebo/hist'))).val() || {};
+      const del = Object.entries(all).filter(([k]) => k !== '_ship' && !E.robots[k]).map(([k, hs]) => { const last = Object.entries(hs).pop(); return [k, last]; }).filter(([, l]) => l && l[1].src === 'delete');
+      $('ebDeleted').innerHTML = del.length ? del.map(([k, [hid, h]]) => `<div class="eb-hrow" data-rid="${esc(k)}"><span>${esc(k.replace('_', ' '))} · ${esc(new Date(h.at).toLocaleString(T('zh-TW', 'en-GB'), { hour12: false }))} · ${esc(h.byName || '')}</span><button class="btn btn-ghost btn-sm" data-eb="revert" data-h="${esc(hid)}">${T('還原', 'Restore')}</button></div>`).join('') : `<span class="dr-hint">${T('沒有已刪除的機台', 'No deleted robots')}</span>`;
+    }
+    else if (a === 'impApply') await applyImport();
+    else if (a === 'impCancel') { imp = null; renderEbo(); }
     else if (a === 'addRobot') { const mr = prompt(T('機台編號（例如 MR 11）', 'Robot no. (e.g. MR 11)')); if (!mr) return; const id = C.ridOf(b.dataset.fab, mr); if (E.robots[id]) { toast(T('已有這台', 'Already exists')); return; }
       const order = Math.max(-1, ...Object.values(E.robots).map(r => r.order ?? 0)) + 1;
       await set(ref(db, `ebo/robots/${id}`), { fab: b.dataset.fab, mr: mr.trim(), sn: 'tbd', delivery: 'tbd', cs: 'not started', hsfm: 'not started', nav: 'not started', t72: 'not started', wk8: 0, order }); editRid = id; }
@@ -247,13 +275,15 @@ async function saveRobot(card, rid) {
   const en = { ...(r.en || {}) };
   card.querySelectorAll('[data-eb-en]').forEach(el => { const f = el.dataset.ebEn, raw = v[f] || '', t = el.value.trim(); if (C.hasCJK(raw) && t && !C.hasCJK(t)) en[f] = { h: C.hash(raw), t, by: 'manual' }; else if (!C.hasCJK(raw)) delete en[f]; });
   const nid = C.ridOf(fab, mr), rec = { ...r, ...v, fab, mr, en, upd: { at: new Date().toISOString(), by: me.uid, byName: me.name || '', date: today() } };
-  const ups = {}; ups[nid] = rec; if (nid !== rid) ups[rid] = null;
-  await update(ref(db, 'ebo/robots'), ups); editRid = null; toast(T('已儲存', 'Saved'));
+  const keys = [...new Set([...Object.keys(r), ...Object.keys(rec)])].filter(k => JSON.stringify(r[k] ?? null) !== JSON.stringify(rec[k] ?? null));
+  const ups = {}; ups[`robots/${nid}`] = rec; if (nid !== rid) ups[`robots/${rid}`] = null;
+  if (keys.length > 1) ups[`hist/${nid}/${newHid()}`] = histOf('edit', r, keys);
+  await update(ref(db, 'ebo'), ups); editRid = null; toast(T('已儲存', 'Saved'));
 }
 async function saveShip() {
   const rows = [...$('ebShip').querySelectorAll('tbody tr[data-k]')], out = {};
   rows.forEach((tr, i) => { const o = { order: i }; tr.querySelectorAll('[data-sf]').forEach(el => { if (el.value.trim()) o[el.dataset.sf] = el.value.trim(); }); if (o.mr) out['S' + String(i).padStart(3, '0')] = o; });
-  await set(ref(db, 'ebo/ship'), out); shipEdit = false; toast(T('已儲存', 'Saved'));
+  await update(ref(db, 'ebo'), { ship: out, [`hist/_ship/${newHid()}`]: { at: new Date().toISOString(), by: me.uid, byName: me.name || '', src: 'edit', before: E.ship || {} } }); shipEdit = false; toast(T('已儲存', 'Saved'));
 }
 async function saveFabs() {
   const ups = {}; $('ebAdmin').querySelectorAll('tr[data-fab]').forEach(tr => { tr.querySelectorAll('[data-ff]').forEach(el => { ups[`${tr.dataset.fab}/${el.dataset.ff}`] = el.value.trim(); }); });
@@ -262,6 +292,80 @@ async function saveFabs() {
 async function saveAlias() {
   const o = { daily: {}, ship: {} }; $('ebAdmin').querySelectorAll('[data-al]').forEach(el => { const [g, k] = el.dataset.al.split('.'); if (el.value.trim()) o[g][k] = el.value.trim(); });
   await set(ref(db, 'ebo/headerMap'), o); toast(T('已儲存', 'Saved'));
+}
+
+// ── 還原 ──
+async function revertRobot(rid, hid) {
+  const h = (await get(ref(db, `ebo/hist/${rid}/${hid}`))).val(); if (!h) return;
+  if (!confirm(T('把這台機台還原到這次修改之前？', 'Restore this robot to before this change?'))) return;
+  const r = E.robots[rid] || {}, keys = h.keys || Object.keys(h.before || {}), ups = {};
+  keys.forEach(k => { ups[`robots/${rid}/${k}`] = (h.before || {})[k] ?? null; });
+  ups[`hist/${rid}/${newHid()}`] = histOf('revert', r, keys);
+  if (!E.robots[rid] && h.before && (!h.before.fab || !h.before.mr)) { toast(T('紀錄不完整，無法還原', 'Incomplete history')); return; }
+  await update(ref(db, 'ebo'), ups); toast(T('已還原', 'Restored'));
+}
+async function revertShip(hid) {
+  const h = (await get(ref(db, `ebo/hist/_ship/${hid}`))).val(); if (!h) return;
+  if (!confirm(T('把 Shipment List 還原到這次修改之前？', 'Restore the Shipment List to before this change?'))) return;
+  await update(ref(db, 'ebo'), { ship: h.before || null, [`hist/_ship/${newHid()}`]: { at: new Date().toISOString(), by: me.uid, byName: me.name || '', src: 'revert', before: E.ship || {} } });
+  shipEdit = false; toast(T('已還原', 'Restored'));
+}
+
+// ── 從 Excel 匯入更新（v2.7.1）：先比對差異，勾選後才套用 ──
+async function onImportFile(input) {
+  const f = input.files && input.files[0]; if (!f) return;
+  try {
+    await loadExcelJS();
+    const buf = await f.arrayBuffer();
+    if (buf.byteLength > 2e6) throw new Error(T('檔案超過 2 MB', 'File larger than 2 MB'));
+    const p = await C.parseTemplate(window.ExcelJS, buf, E.headerMap || {});
+    if (p.err || p.missing.length) throw new Error(p.err || T('找不到欄位：', 'Columns not found: ') + p.missing.map(k => C.FIELDS[k]).join(', '));
+    const list = C.diffImport(p, { robots: E.robots, ship: E.ship, summary: summaryOf(selDate) });
+    imp = { name: f.name, date: p.reportDate, list };
+    renderEbo();
+    $('ebImport').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) { alert(T('匯入失敗：', 'Import failed: ') + (err.message || err)); }
+  input.value = '';
+}
+const showV = v => { if (v === undefined || v === null || v === '') return '<span class="dr-hint">—</span>'; return esc(typeof v === 'object' ? '' : v); };
+function renderImport() {
+  const host = $('ebImport'); if (!host) return;
+  if (!imp || !canEbo(me)) { host.innerHTML = ''; return; }
+  const L = imp.list, F = { ...(isPartner(me) ? LABEL_EN : LABEL), hl: 'Highlights', sup: 'Support needed', plan: 'Plan tomorrow', gen: 'General', ...Object.fromEntries(Object.entries(C.SHIP_FIELDS).map(([k, v]) => ['ship.' + k, v])) };
+  const what = x => x.kind === 'newRobot' ? T('新增機台', 'new robot') : x.kind === 'newShip' ? T('新增 Shipment 列', 'new shipment row') : x.kind === 'ship' ? 'Shipment · ' + (C.SHIP_FIELDS[x.f] || x.f) : x.kind === 'sum' ? `${F[x.f]}（${selDate}）` : (F[x.f] || x.f);
+  host.innerHTML = `<div class="card eb-imp"><div class="card-title"><span>⬆ ${T('從 Excel 匯入更新', 'Import from Excel')}：${esc(imp.name)}</span><span class="dr-hint">${T('檔案報告日期', 'File report date')} ${esc(imp.date || '—')}</span></div>
+    ${L.length ? `<p class="dr-hint">${T(`找到 ${L.length} 項不同。請勾選要套用的項目；標示 ⚠ 的是系統內有比檔案更新的資料（例如工程師日報），預設不勾。每台機台的修改都會留下紀錄，可以還原。`, `${L.length} difference(s) found. Tick the changes to apply. Rows marked ⚠ have newer data in the system (e.g. a GBG daily report after the file date) and are unticked by default. All changes are logged and can be restored.`)}</p>
+    <div style="overflow-x:auto"><table class="data-table"><thead><tr><th><input type="checkbox" id="ebImpAll" checked></th><th>${T('項目', 'Item')}</th><th>${T('欄位', 'Field')}</th><th>${T('目前', 'Current')}</th><th>${T('檔案', 'File')}</th></tr></thead><tbody>
+    ${L.map((x, i) => `<tr class="${x.newer ? 'eb-old' : ''}"><td><input type="checkbox" data-imp="${i}" ${x.newer || (x.kind === 'sum' && imp.date && imp.date !== selDate) ? '' : 'checked'}></td><td>${esc(x.label)}</td><td>${esc(what(x))}${x.kind === 'sum' && imp.date && imp.date !== selDate ? `<div class="eb-warn">⚠ ${T('檔案日期與報告日期不同', 'file date differs from report date')}</div>` : ''}${x.newer ? `<div class="eb-warn">⚠ ${T('系統較新', 'newer in system')}：${esc(x.newer.byName || '')} ${esc(String(x.newer.date || '').slice(5).replace('-', '/'))}</div>` : ''}</td>
+      <td class="eb-v">${x.kind.startsWith('new') ? '' : showV(x.cur)}</td><td class="eb-v">${x.kind.startsWith('new') ? esc(x.kind === 'newRobot' ? `${x.val.type || ''} ${x.val.health || ''}` : `${x.val.site || ''} ${x.val.delivery || ''}`) : showV(x.val)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="dr-actions"><button class="btn btn-primary btn-sm" data-eb="impApply">${T('套用勾選的項目', 'Apply selected')}</button><button class="btn btn-ghost btn-sm" data-eb="impCancel">${T('取消', 'Cancel')}</button></div>`
+    : `<p class="dr-hint">${T('檔案內容與系統相同，沒有需要更新的項目。', 'No differences — the system is already up to date.')}</p><div class="dr-actions"><button class="btn btn-ghost btn-sm" data-eb="impCancel">${T('關閉', 'Close')}</button></div>`}</div>`;
+}
+async function applyImport() {
+  if (!imp) return;
+  const pick = [...document.querySelectorAll('#ebImport [data-imp]:checked')].map(c => imp.list[+c.dataset.imp]);
+  if (!pick.length) { toast(T('沒有勾選任何項目', 'Nothing selected')); return; }
+  const ups = {}, now = new Date().toISOString(), byR = {}, upd = { at: now, by: me.uid, byName: me.name || '', date: today(), src: 'import' };
+  let order = Math.max(-1, ...Object.values(E.robots || {}).map(r => r.order ?? 0));
+  pick.filter(x => x.kind === 'robot').forEach(x => { (byR[x.id] = byR[x.id] || []).push(x); });
+  Object.entries(byR).forEach(([rid, xs]) => {
+    const r = E.robots[rid], keys = [...new Set([...xs.map(x => x.f), 'upd'])];
+    xs.forEach(x => { ups[`robots/${rid}/${x.f}`] = x.val === '' ? null : x.val; if (C.TEXT_FIELDS.includes(x.f)) { ups[`robots/${rid}/en/${x.f}`] = null; if (!keys.includes('en')) keys.push('en'); } });
+    ups[`robots/${rid}/upd`] = upd;
+    ups[`hist/${rid}/${newHid()}`] = histOf('import', r, keys);
+  });
+  pick.filter(x => x.kind === 'newRobot').forEach(x => { ups[`robots/${x.id}`] = { ...x.val, order: ++order, upd }; ups[`hist/${x.id}/${newHid()}`] = histOf('import', {}, Object.keys(x.val)); });
+  const sp = pick.filter(x => x.kind === 'ship' || x.kind === 'newShip');
+  if (sp.length) {
+    ups[`hist/_ship/${newHid()}`] = { at: now, by: me.uid, byName: me.name || '', src: 'import', before: E.ship || {} };
+    let n = Object.keys(E.ship || {}).length;
+    sp.forEach(x => { if (x.kind === 'ship') ups[`ship/${x.id}/${x.f}`] = x.val === '' ? null : x.val; else { const k = 'S' + String(1000 + n).slice(1) + 'i'; ups[`ship/${k}`] = { ...x.val, order: n++ }; } });
+  }
+  const sm = pick.filter(x => x.kind === 'sum');
+  if (sm.length) { const cur = summaryOf(selDate), o = { hl: cur.hl || '', sup: cur.sup || '', plan: cur.plan || '', gen: cur.gen || '' }; sm.forEach(x => { o[x.f] = x.val; }); ups[`daily/${selDate}/final`] = o; ups[`daily/${selDate}/by`] = me.uid; ups[`daily/${selDate}/at`] = now; }
+  await update(ref(db, 'ebo'), ups);
+  imp = null; toast(T(`已套用 ${pick.length} 項`, `Applied ${pick.length} change(s)`));
 }
 
 // ── 範本上傳／初次匯入 ──
