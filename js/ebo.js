@@ -130,6 +130,9 @@ export const eboForm = {
 function bindEbo() {
   const p = $('panel-ebo'); if (!p || p.dataset.bound) return; p.dataset.bound = '1';
   p.addEventListener('click', onClick);
+  // v2.7.2：原文含中文時才顯示英文翻譯欄位
+  p.addEventListener('input', e => { const el = e.target; if (!el.matches('.eb-card.edit [data-eb-f]') || !C.TEXT_FIELDS.includes(el.dataset.ebF)) return;
+    const w = el.closest('.eb-card').querySelector(`[data-en-wrap="${el.dataset.ebF}"]`); if (w) w.hidden = !C.hasCJK(el.value); });
   p.addEventListener('change', e => { if (e.target.id === 'ebDate') { selDate = e.target.value || today(); renderEbo(); } if (e.target.id === 'ebTplFile') onTemplateFile(e.target); if (e.target.id === 'ebImpFile') onImportFile(e.target); if (e.target.id === 'ebImpAll') document.querySelectorAll('#ebImport [data-imp]').forEach(c => { c.checked = e.target.checked; }); });
 }
 export function renderEbo() {
@@ -162,7 +165,7 @@ function robotCard(r, can) {
   if (can && editRid === r.rid) return `<div class="eb-card edit" data-rid="${esc(r.rid)}"><div class="eb-grid">
       ${['fab', 'mr', 'sn', 'type', 'delivery', 'owner'].map(k => `<label>${LB(k)}<input class="dr-in" data-eb-f="${k}" value="${esc(r[k] || '')}"></label>`).join('')}</div>
       ${robotFields(r)}
-      <div class="eb-grid">${C.TEXT_FIELDS.map(f => `<label class="eb-tl">${LB(f)}${T('（英文，可手動修改翻譯）', ' (English)')}<textarea class="dr-in" rows="2" data-eb-en="${f}">${esc(C.enText(r, f) ?? '')}</textarea></label>`).join('')}</div>
+      <div class="eb-grid">${C.TEXT_FIELDS.map(f => `<label class="eb-tl eb-enw" data-en-wrap="${f}" ${C.hasCJK(r[f]) ? '' : 'hidden'}>↳ ${LB(f)}${T('：上方中文的英文翻譯（匯出用，可修改）', ': English translation of the Chinese text above (used for export)')}<textarea class="dr-in" rows="2" data-eb-en="${f}">${esc(C.hasCJK(r[f]) ? (C.enText(r, f) ?? '') : '')}</textarea></label>`).join('')}</div>
       <div class="dr-actions"><button class="btn btn-primary btn-sm" data-eb="saveRobot">${T('儲存', 'Save')}</button><button class="btn btn-ghost btn-sm" data-eb="cancelRobot">${T('取消', 'Cancel')}</button><button class="btn btn-danger btn-sm" data-eb="delRobot">${T('刪除機台', 'Delete robot')}</button></div>
       <div class="eb-hist" id="ebHist-${esc(r.rid)}"><span class="dr-hint">${T('載入修改紀錄…', 'Loading history…')}</span></div></div>`;
   return `<div class="eb-card" data-rid="${esc(r.rid)}">

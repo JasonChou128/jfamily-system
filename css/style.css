@@ -639,3 +639,5 @@ tr.eb-old { opacity: .75; }
 .eb-hrow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
 .eb-hrow .btn { margin-left: auto; }
 .eb-deleted { margin: -6px 0 16px; }
+.eb-enw[hidden] { display: none; }
+.eb-enw { color: var(--accent); }
