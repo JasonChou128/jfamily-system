@@ -707,3 +707,4 @@ body.sv-page { display: block; }
 .sv-done .btn { margin-top: 14px; }
 .sv-sign { color: var(--text-muted); margin-top: 6px; }
 @media (max-width: 480px) { .sv-nps { grid-template-columns: repeat(6, 1fr); } }
+.sv-key { color: var(--accent); font-size: 14px; }

@@ -15,43 +15,62 @@ const num1 = v => v === null || v === undefined ? '—' : v.toFixed(1);
 const md = d => d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '';
 const surveyUrl = p => new URL('survey.html' + (p && isTestPeriod(p) ? '?p=' + p : ''), location.href).href;
 const isDone = p => { try { return localStorage.getItem('jfSurveyDone:' + p) === '1'; } catch { return false; } };
-// 應填人數預設：要填日報、且不是主管
-const defaultExpect = () => Object.values(users).filter(u => needsReport(u) && tierOf(u) < 4).length || 7;
+// 應填人數預設：要填日報的成員（含主管；助理等不填日報者不列入）
+const defaultExpect = () => Object.values(users).filter(u => needsReport(u)).length || 8;
+// v2.8.2：可以看到通關碼與提醒的人＝要填日報的成員（與資料庫規則一致）
+const canFill = u => !!u && !isPartner(u) && needsReport(u);
+const daysLeft = to => { if (!to) return null; const a = new Date(today() + 'T00:00:00'), b = new Date(to + 'T00:00:00'); return Math.round((b - a) / 86400000); };
 const nextPeriod = () => { const t = today(); return t.slice(0, 4) + (+t.slice(5, 7) <= 6 ? 'H1' : 'H2'); };
 const periods = () => Object.keys(cfg).filter(p => PERIOD_RE.test(p)).sort().reverse();
 
 export function startSurvey(user) {
   me = user;
   if (!me || isPartner(me)) return;
-  onValue(ref(db, 'survey/cfg'), s => { cfg = s.val() || {}; if (isBoss(me)) watchKeys(); renderBanner(); renderAdmin(); });
+  onValue(ref(db, 'survey/cfg'), s => { cfg = s.val() || {}; watchKeys(); renderBanner(); renderAdmin(); });
   onValue(ref(db, 'survey/count'), s => { count = s.val() || {}; renderBanner(); renderAdmin(); });
   bindAdmin();
 }
 // v2.8.1：通關碼的讀取權限設在各期別（survey/keys/{期別}），不能整包讀取，所以逐期監聽
 const keyWatch = {};
 function watchKeys() {
-  Object.keys(cfg).filter(p => PERIOD_RE.test(p) && !keyWatch[p]).forEach(p => {
-    keyWatch[p] = onValue(ref(db, `survey/keys/${p}`), s => { if (s.exists()) keys[p] = s.val(); else delete keys[p]; renderAdmin(); }, () => { delete keyWatch[p]; });
+  // 主管：全部期別；要填日報的成員：只有開放中的正式期別（規則也只允許這樣讀）
+  const want = p => PERIOD_RE.test(p) && (isBoss(me) || (canFill(me) && cfg[p].open === true && !isTestPeriod(p)));
+  Object.keys(keyWatch).filter(p => !cfg[p] || !want(p)).forEach(p => { keyWatch[p](); delete keyWatch[p]; delete keys[p]; });
+  Object.keys(cfg).filter(p => want(p) && !keyWatch[p]).forEach(p => {
+    keyWatch[p] = onValue(ref(db, `survey/keys/${p}`), s => { if (s.exists()) keys[p] = s.val(); else delete keys[p]; renderBanner(); renderAdmin(); }, () => { delete keyWatch[p]; });
   });
-  Object.keys(keyWatch).filter(p => !cfg[p]).forEach(p => { keyWatch[p](); delete keyWatch[p]; delete keys[p]; });
 }
 export function setSurveyUsers(u) { users = u || {}; renderAdmin(); }
-export function setSurveyUser(u) { me = u; renderBanner(); renderAdmin(); }
+export function setSurveyUser(u) { me = u; watchKeys(); renderBanner(); renderAdmin(); }
 
 // ── 總覽提醒（Hana）：系統不知道誰填了，只顯示總份數；「已填」只記在本機瀏覽器 ──
+// v2.8.2：通關碼直接顯示在提醒上，「前往填寫」自動帶入（放在網址 # 後面，不會傳到伺服器）；助理不顯示
 function renderBanner() {
   const box = $('svDash'); if (!box || !me) return;
-  const open = periods().filter(p => cfg[p].open === true && (!isTestPeriod(p) || isBoss(me)));
-  box.innerHTML = open.map(p => {
-    const c = cfg[p], n = count[p] || 0, exp = c.expect || defaultExpect();
-    if (!isBoss(me) && isDone(p)) return '';
-    const who = isBoss(me) ? '主管不需填寫。' : '完全匿名、約 7 分鐘，通關碼請看 LINE 群組。';
-    return `<div class="sv-banner${isTestPeriod(p) ? ' sv-banner-test' : ''}">
-      <div><b>📝 ${esc(periodLabel(p))}員工滿意度問卷開放中${c.to ? `（至 ${md(c.to)}）` : ''}</b>
-      <div class="dr-hint">${who}目前已收到 ${n}／${exp} 份${isBoss(me) ? '' : '，已填寫的同仁請忽略這則提醒'}。—— Hana</div></div>
-      ${isBoss(me) ? '' : `<a class="btn btn-primary btn-sm" href="${esc(surveyUrl(p))}" target="_blank" rel="noopener">前往填寫</a>`}
-    </div>`;
-  }).join('');
+  const out = [];
+  if (canFill(me) || isBoss(me)) periods().filter(p => cfg[p].open === true && (!isTestPeriod(p) || isBoss(me))).forEach(p => {
+    if (isDone(p) && !isBoss(me)) return;
+    const c = cfg[p], n = count[p] || 0, exp = c.expect || defaultExpect(), k = keys[p], dl = daysLeft(c.to);
+    const left = dl === null ? '' : dl > 0 ? `，還有 ${dl} 天` : dl === 0 ? '，今天截止' : '';
+    const href = surveyUrl(p) + (k ? '#k=' + encodeURIComponent(k) : '');
+    const done = isDone(p) ? '　<span class="sv-tag sv-tag-open">這台裝置已填寫</span>' : '';
+    out.push(`<div class="sv-banner${isTestPeriod(p) ? ' sv-banner-test' : ''}">
+      <div><b>📝 ${esc(periodLabel(p))}員工滿意度問卷開放中${c.to ? `（至 ${md(c.to)}${left}）` : ''}</b>${done}
+      <div class="dr-hint">完全匿名、約 7 分鐘。通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>　目前已收到 ${n}／${exp} 份，已填寫的同仁請忽略這則提醒。—— Hana</div></div>
+      ${canFill(me) || isTestPeriod(p) ? `<a class="btn btn-primary btn-sm" href="${esc(href)}" target="_blank" rel="noopener">前往填寫</a>` : ''}
+    </div>`);
+  });
+  // 主管：截止後 14 天內提醒看結果
+  if (isBoss(me)) periods().filter(p => !isTestPeriod(p) && cfg[p].open !== true && cfg[p].closedAt && daysLeft(cfg[p].closedAt) >= -14).forEach(p => {
+    out.push(`<div class="sv-banner"><div><b>📊 ${esc(periodLabel(p))}員工滿意度問卷已截止（${md(cfg[p].closedAt)}）</b>
+      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到管理頁「員工滿意度問卷」看結果。—— Hana</div></div>
+      <button type="button" class="btn btn-ghost btn-sm" data-go-admin="1">看結果</button></div>`);
+  });
+  box.innerHTML = out.join('');
+  if (!renderBanner.bound) {
+    renderBanner.bound = true;
+    box.addEventListener('click', e => { if (e.target.closest('[data-go-admin]')) window.switchTab('admin', document.querySelector('.nav-tab[data-tab="admin"]')); });
+  }
 }
 
 // ── 主管管理卡片 ──
@@ -64,7 +83,7 @@ function renderAdmin() {
     const c = cfg[p], n = count[p] || 0, exp = c.expect || defaultExpect();
     const st = c.open === true ? '<span class="sv-tag sv-tag-open">開放中</span>' : c.closedAt ? '<span class="sv-tag">已截止</span>' : '<span class="sv-tag sv-tag-new">未開放</span>';
     return `<tr>
-      <td>${esc(periodLabel(p))}<div class="dr-hint">${esc(p)}</div></td>
+      <td>${esc(periodLabel(p))}<div class="dr-hint">${esc(p)}${c.auto ? '・自動排程' : ''}</div></td>
       <td>${st}</td>
       <td>${n}／${exp}</td>
       <td class="sv-mono">${esc(keys[p] || '—')}</td>
@@ -80,7 +99,7 @@ function renderAdmin() {
   host.innerHTML = `
   <div class="card" id="svCard">
     <div class="card-title"><span>📝 員工滿意度問卷（只限主管）</span></div>
-    <p class="dr-hint" style="margin-bottom:12px">問卷頁不需登入、完全匿名：答案不存姓名、帳號與時間。開放期間看不到結果，截止後回覆達 ${MIN_SHOW} 份才顯示。通關碼每期不同，開放後請把公告貼到 LINE 群組。測試請用「年份＋TEST」期別，測完可刪除。</p>
+    <p class="dr-hint" style="margin-bottom:12px">問卷頁不需登入、完全匿名：答案不存姓名、帳號與時間。開放期間看不到結果，截止後回覆達 ${MIN_SHOW} 份才顯示。每年 6/1、12/1 由 24 小時 PC 自動開放 15 天，期限過後自動截止；通關碼直接顯示在要填日報同仁的總覽提醒上（助理不顯示）。也可以手動建立期別。測試請用「年份＋TEST」期別，測完可刪除。</p>
     <div class="dr-grid sv-new">
       <div class="form-group"><label>期別</label><input class="dr-in" id="svNewP" value="${nextPeriod()}" placeholder="2026H2"></div>
       <div class="form-group"><label>應填人數</label><input class="dr-in" id="svNewExp" type="number" min="1" max="99" value="${defaultExpect()}"></div>

@@ -161,7 +161,7 @@
       },
       "keys": {
         "$p": {
-          ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".read": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin') || (auth != null && root.child('survey').child('cfg').child($p).child('open').val() === true && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && (root.child('users').child(auth.uid).child('report').val() === true || (!root.child('users').child(auth.uid).child('report').exists() && root.child('users').child(auth.uid).child('tier').val() !== 2)))))",
           ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
           ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]+$/) && newData.val().length >= 4 && newData.val().length <= 12"
         }

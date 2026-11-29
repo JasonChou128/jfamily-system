@@ -24,6 +24,12 @@ const isDone = p => { try { return localStorage.getItem(doneKey(p)) === '1'; } c
 const markDone = p => { try { localStorage.setItem(doneKey(p), '1'); } catch { /* 無痕模式等情況略過 */ } };
 
 let period = null, cfg = null;
+// v2.8.2：從 J Family 總覽的「前往填寫」進來時，通關碼放在網址 # 後面（不會傳到伺服器），讀取後立即從網址移除
+const hashKey = (() => {
+  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
+  if (m) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 略過 */ }
+  return m ? m[1].toUpperCase() : '';
+})();
 
 function pickPeriod(all) {
   const want = new URLSearchParams(location.search).get('p');
@@ -57,7 +63,7 @@ function renderForm() {
   ${isTestPeriod(period) ? '<div class="sv-test">這是測試期問卷，資料測試完會刪除。</div>' : ''}
   <form id="svForm" novalidate>
     <section class="sv-sec">
-      <label class="sv-pass"><span>通關碼（公布在 LINE 群組）</span>
+      <label class="sv-pass"><span>通關碼（顯示在 J Family 總覽的提醒上）</span>
         <input id="svPass" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="例如 K7QM2X" required></label>
     </section>
     ${sections}
@@ -70,6 +76,7 @@ function renderForm() {
     <div id="svErr" class="sv-err" role="alert"></div>
     <button type="submit" class="btn btn-primary sv-submit" id="svSubmit">送出問卷</button>
   </form>`;
+  if (hashKey) $('svPass').value = hashKey;
   $('svForm').addEventListener('submit', onSubmit);
   $('svForm').addEventListener('change', e => { const f = e.target.closest('.sv-q'); if (f) f.classList.remove('sv-miss'); });
 }
