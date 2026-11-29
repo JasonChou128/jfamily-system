@@ -84,6 +84,7 @@
     <!-- DASHBOARD -->
     <div class="panel active" id="panel-dashboard">
       <div id="drDash"></div>
+      <div id="svDash"></div>
       <!-- v2.5：舊版票單統計已由「FMX Issue Ticket」取代，保留程式碼但隱藏 -->
       <div class="dash-grid jf-hidden">
         <div class="stat-card gold jf-hidden"><div class="stat-val" id="stat-present">0</div><div class="stat-label">今日出勤</div></div>
@@ -236,6 +237,7 @@
         <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>姓名</th><th>Email</th><th>等級</th><th>要填日報</th><th>庫存管理</th><th>EBO 匯出</th><th>操作</th></tr></thead><tbody id="userList"></tbody></table></div>
       </div>
       <div id="drAdminHost"></div>
+      <div id="svAdminHost"></div>
       <div class="card" id="cardHolidays" hidden>
         <div class="card-title"><span>📅 國定假日管理</span></div>
         <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px">依據行政院人事行政總處官方公告管理台灣國定假日，每年更新一次</p>
@@ -478,6 +480,7 @@ import { filterTickets as _ft, renderTickets, openTicketDetail as _otd, advanceT
 import { tierOf, canViewAll, canInv, isBoss, isPartner } from './js/perm.js';
 import { startFab, bindFabPanel, setFabLang } from './js/fabtickets.js';
 import { startEbo, setEboUser } from './js/ebo.js';
+import { startSurvey, setSurveyUsers, setSurveyUser } from './js/survey-admin.js';
 import { renderUserList, saveTier as _stier, toggleEditUser as _teu, saveUserEdit as _sue, toggleAdmin as _ta, deleteUser as _du, generateReport as _gr, initHolidayAdmin, renderHolidayAdmin, loadPresetHolidays as _lph, addManualHoliday as _amh, deleteHoliday as _dh } from './js/admin.js';
 
 let currentUser = null;
@@ -630,6 +633,7 @@ function onLoginSuccess(user) {
   initDailyReport(user);
   startListeners();
   startEbo(user);
+  startSurvey(user);   // v2.8：員工滿意度問卷（總覽提醒、主管管理）
 }
 
 function startClock() {
@@ -662,8 +666,9 @@ function startListeners() {
   startFab();
   onValue(ref(db, 'users'), s => {
     users = s.val() || {};
-    if (users[currentUser.uid]) { currentUser = { ...currentUser, ...users[currentUser.uid] }; applyGates(currentUser); renderInventory(currentUser, inventory); setEboUser(currentUser); }
+    if (users[currentUser.uid]) { currentUser = { ...currentUser, ...users[currentUser.uid] }; applyGates(currentUser); renderInventory(currentUser, inventory); setEboUser(currentUser); setSurveyUser(currentUser); }
     renderUserList(currentUser, users);
+    setSurveyUsers(users);
     drSetUsers(users);
     // Update attendance member selector for admin
     const sel = document.getElementById('attMemberSel');

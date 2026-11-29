@@ -641,3 +641,69 @@ tr.eb-old { opacity: .75; }
 .eb-deleted { margin: -6px 0 16px; }
 .eb-enw[hidden] { display: none; }
 .eb-enw { color: var(--accent); }
+
+/* ═════════════ v2.8 員工滿意度問卷 ═════════════ */
+.sv-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid rgba(76,141,246,.55); background: rgba(76,141,246,.10); border-radius: 12px; padding: 12px 16px; margin-bottom: 14px; }
+.sv-banner b { font-size: 14.5px; color: #9CC2FF; }
+.sv-banner .dr-hint { margin-top: 4px; line-height: 1.6; }
+.sv-banner-test { border-style: dashed; }
+.sv-new { margin-bottom: 8px; }
+.sv-mono { font-family: 'JetBrains Mono', monospace; letter-spacing: 1px; }
+.sv-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.sv-tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; background: var(--surface3); color: var(--text-muted); }
+.sv-tag-open { background: rgba(63,182,139,.18); color: #6FD3A8; }
+.sv-tag-new { background: rgba(232,193,74,.15); color: var(--accent); }
+.sv-result { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+.sv-rh { font-size: 15px; margin-bottom: 10px; }
+.sv-rh2 { font-size: 13.5px; margin: 16px 0 8px; }
+.sv-warn { color: #FF8A80; font-size: 12.5px; font-weight: 500; }
+.sv-ind { margin-bottom: 6px; }
+.sv-bar { display: inline-block; width: 90px; height: 8px; background: var(--surface3); border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 8px; }
+.sv-bar i { display: block; height: 100%; background: #3FB68B; }
+.sv-alert td { color: #FF8A80; }
+.sv-alert .sv-bar i { background: #E5484D; }
+.sv-det { margin-top: 12px; }
+.sv-det summary { cursor: pointer; font-size: 13px; color: var(--text-muted); margin-bottom: 8px; }
+.sv-cm { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.sv-cm li { background: var(--surface2); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; line-height: 1.7; }
+
+/* 問卷頁（survey.html，免登入） */
+html:has(body.sv-page), body.sv-page { height: auto; overflow: auto; }
+body.sv-page { display: block; }
+.sv-wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
+.sv-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.sv-logo { width: 48px; height: 48px; }
+.sv-head h1 { font-size: 20px; line-height: 1.4; }
+.sv-sub { font-size: 13px; color: var(--text-muted); }
+.sv-note { background: rgba(76,141,246,.10); border: 1px solid rgba(76,141,246,.45); border-radius: 12px; padding: 14px 16px; font-size: 14px; line-height: 1.8; margin-bottom: 14px; }
+.sv-test { background: rgba(232,193,74,.12); border: 1px dashed var(--accent); border-radius: 10px; padding: 10px 14px; font-size: 13.5px; margin-bottom: 14px; }
+.sv-sec { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+.sv-sec h2 { font-size: 14px; color: var(--accent); margin-bottom: 10px; letter-spacing: 1px; }
+.sv-q { border: none; padding: 10px 0 14px; border-bottom: 1px solid var(--border); }
+.sv-q:last-child { border-bottom: none; padding-bottom: 4px; }
+.sv-q legend { font-size: 15px; line-height: 1.6; margin-bottom: 10px; display: flex; gap: 8px; }
+.sv-no { flex: 0 0 auto; min-width: 24px; height: 24px; border-radius: 12px; background: var(--surface3); color: var(--text-muted); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.sv-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.sv-nps { grid-template-columns: repeat(11, 1fr); gap: 4px; }
+.sv-opt { position: relative; }
+.sv-opt input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.sv-opt span { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); font-size: 15px; font-weight: 600; color: var(--text); transition: background .12s, border-color .12s; }
+.sv-nps .sv-opt span { font-size: 13.5px; min-height: 44px; }
+.sv-opt input:checked + span { background: var(--accent); border-color: var(--accent); color: #0a0a0f; }
+.sv-opt input:focus-visible + span { outline: 2px solid #9CC2FF; outline-offset: 2px; }
+.sv-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+.sv-miss legend { color: #FF8A80; }
+.sv-miss .sv-opt span { border-color: rgba(229,72,77,.6); }
+.sv-pass { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.sv-pass input, .sv-q textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-family: 'Noto Sans TC', sans-serif; font-size: 16px; outline: none; }
+.sv-pass input { font-family: 'JetBrains Mono', monospace; letter-spacing: 2px; text-transform: uppercase; max-width: 220px; }
+.sv-q textarea { resize: vertical; line-height: 1.7; }
+.sv-err { color: #FF8A80; font-size: 14px; min-height: 20px; margin: 4px 0 10px; }
+.sv-submit { width: 100%; min-height: 48px; font-size: 15px; }
+.sv-submit:disabled { opacity: .6; cursor: default; }
+.sv-done { text-align: center; padding: 32px 20px; line-height: 1.8; }
+.sv-done .icon { font-size: 40px; margin-bottom: 8px; }
+.sv-done h2 { font-size: 18px; margin-bottom: 8px; }
+.sv-done .btn { margin-top: 14px; }
+.sv-sign { color: var(--text-muted); margin-top: 6px; }
+@media (max-width: 480px) { .sv-nps { grid-template-columns: repeat(6, 1fr); } }

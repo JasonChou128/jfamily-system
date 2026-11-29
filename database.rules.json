@@ -150,6 +150,103 @@
           }
         }
       }
+    },
+    "survey": {
+      "cfg": {
+        ".read": true,
+        "$p": {
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".validate": "$p.matches(/^20[0-9][0-9](H1|H2|TEST)$/)"
+        }
+      },
+      "keys": {
+        "$p": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]+$/) && newData.val().length >= 4 && newData.val().length <= 12"
+        }
+      },
+      "count": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'eng')",
+        "$p": {
+          ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin') || (root.child('survey').child('cfg').child($p).child('open').val() === true && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1)"
+        }
+      },
+      "resp": {
+        "$p": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('survey').child('cfg').child($p).child('open').val() !== true",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && root.child('survey').child('cfg').child($p).child('open').val() !== true && !newData.exists()",
+          "$k": {
+            "$rid": {
+              ".write": "!data.exists() && root.child('survey').child('cfg').child($p).child('open').val() === true && $k === root.child('survey').child('keys').child($p).val() && $rid.matches(/^[A-Za-z0-9]+$/) && $rid.length === 20",
+              ".validate": "newData.hasChildren(['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q19'])",
+              "q1": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q2": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q3": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q4": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q5": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q6": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q7": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q8": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q9": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q10": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q11": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q12": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q13": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q14": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q15": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q16": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q17": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q18": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              },
+              "q19": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10 && newData.val() % 1 === 0"
+              },
+              "q20": {
+                ".validate": "newData.isString() && newData.val().length <= 1000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
