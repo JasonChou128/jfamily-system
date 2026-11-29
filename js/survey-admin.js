@@ -62,16 +62,17 @@ function renderBanner() {
   // 主管：截止後 14 天內提醒看結果
   if (isBoss(me)) periods().filter(p => !isTestPeriod(p) && cfg[p].open !== true && cfg[p].closedAt && daysLeft(cfg[p].closedAt) >= -14).forEach(p => {
     out.push(`<div class="sv-banner"><div><b>📊 ${esc(periodLabel(p))}員工滿意度問卷已截止（${md(cfg[p].closedAt)}）</b>
-      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到 <a href="#" class="rv-link" data-go-admin="1">⚙️ 管理頁看結果</a>。—— Hana</div></div></div>`);
+      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到 <a href="#" class="rv-link" data-go-admin="1">📋 考績頁「滿意度問卷」看結果</a>。—— Hana</div></div></div>`);
   });
   box.innerHTML = out.join('');
   if (!renderBanner.bound) {
     renderBanner.bound = true;
-    box.addEventListener('click', e => { if (e.target.closest('[data-go-admin]')) { e.preventDefault(); } if (e.target.closest('[data-go-admin]')) window.switchTab('admin', document.querySelector('.nav-tab[data-tab="admin"]')); });
+    box.addEventListener('click', e => { if (e.target.closest('[data-go-admin]')) { e.preventDefault(); window.dispatchEvent(new CustomEvent('jf-survey-admin')); } });
   }
 }
 
 // ── 主管管理卡片 ──
+export function renderSurveyAdmin() { renderAdmin(); }
 function renderAdmin() {
   const host = $('svAdminHost'); if (!host) return;
   if (!me || !isBoss(me)) { host.innerHTML = ''; return; }

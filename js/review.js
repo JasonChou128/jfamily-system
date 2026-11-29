@@ -4,6 +4,7 @@
 import { db, today } from './config.js';
 import { ref, set, update, onValue, get } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { isBoss, isPartner, needsReport, tierOf } from './perm.js';
+import { renderSurveyAdmin } from './survey-admin.js';
 import { SCALE, PTS, GROUPS, TEMPLATES, keyOf, score, gradeOf, periodRange, periodLabel, METRIC_LABEL, METRIC_ORDER, fmtMetric, metrics } from './review-core.js';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
@@ -11,6 +12,7 @@ const PERIOD_RE = /^20\d{2}(H1|H2|TEST)$/;
 let me = null, users = {}, cfg = {}, period = null;
 let selfAll = {}, bossAll = {}, ackAll = {};       // 主管：全員；成員：只有自己
 let myBoss = null, data = null, dataFor = null, viewUid = null, draft = null, bossDraft = null;
+let bossSub = 'review';   // 主管頁籤內的分頁：review 考績、survey 滿意度問卷
 const unsub = [];
 
 const $ = id => document.getElementById(id);
@@ -28,13 +30,14 @@ function toast(m) { let t = $('rvToast'); if (!t) { t = document.createElement('
 export function startReview(user) {
   me = user;
   const tab = document.querySelector('.nav-tab[data-tab="review"]');
-  if (tab) tab.style.display = canUse(me) ? '' : 'none';
+  // v2.9.2：頁籤只給主管；工程師（含主管自己的自評）從總覽提醒進入
+  if (tab) tab.style.display = isBoss(me) ? '' : 'none';
   if (!canUse(me)) return;
   onValue(ref(db, 'review/cfg'), s => { cfg = s.val() || {}; if (!period || !cfg[period]) { period = periods()[0] || null; listenPeriod(); } render(); renderBanner(); }, () => {});
   bind();
 }
 export function setReviewUsers(u) { users = u || {}; dataFor = null; render(); renderBanner(); }
-export function setReviewUser(u) { me = u; const tab = document.querySelector('.nav-tab[data-tab="review"]'); if (tab) tab.style.display = canUse(me) ? '' : 'none'; render(); renderBanner(); }
+export function setReviewUser(u) { me = u; const tab = document.querySelector('.nav-tab[data-tab="review"]'); if (tab) tab.style.display = isBoss(me) ? '' : 'none'; render(); renderBanner(); }
 
 function listenPeriod() {
   unsub.splice(0).forEach(f => f());
@@ -49,8 +52,8 @@ function listenPeriod() {
     unsub.push(onValue(ref(db, `review/ack/${period}/${me.uid}`), s => { ackAll = { [me.uid]: s.val() }; render(); }, () => {}));
     // 主管評分公開前，規則不允許讀取：讀不到就當作尚未公開
     const p0 = period;
-    const watchBoss = () => unsub.push(onValue(ref(db, `review/boss/${p0}/${me.uid}`), s => { myBoss = s.val(); render(); }, () => {
-      myBoss = null; render();
+    const watchBoss = () => unsub.push(onValue(ref(db, `review/boss/${p0}/${me.uid}`), s => { myBoss = s.val(); render(); renderBanner(); }, () => {
+      myBoss = null; render(); renderBanner();
       // 尚未公開時讀取會被拒絕、監聽會中止：每分鐘重試一次，公開後自動出現
       const h = setTimeout(() => { if (period === p0) watchBoss(); }, 60000); unsub.push(() => clearTimeout(h));
     }));
@@ -81,22 +84,28 @@ function metricsOf(uid) {
   return data.cache[uid];
 }
 
-// ── 總覽提醒：用文字連結，填完（送出）就消失 ──
+// ── 總覽提醒：用文字連結；自評送出後只留一行小字可回頭查看；結果公開後提醒確認 ──
 function renderBanner() {
   const box = $('rvDash'); if (!box || !me || !canUse(me)) { if (box) box.innerHTML = ''; return; }
   const out = [];
-  periods().filter(p => cfg[p].open === true && !/TEST$/.test(p)).forEach(p => {
-    if (p !== period) return;   // 只提醒目前監聽的期別（最新一期）
-    const mine = selfAll[me.uid];
-    if (mine && mine.submitted) return;
-    const dl = daysLeft(cfg[p].to), left = dl === null ? '' : dl > 0 ? `，還有 ${dl} 天` : dl === 0 ? '，今天截止' : '';
-    out.push(`<div class="sv-banner rv-banner"><div><b>📋 ${esc(periodLabel(p))}個人績效自評開放中${cfg[p].to ? `（至 ${md(cfg[p].to)}${left}）` : ''}</b>
-      <div class="dr-hint">請到 <a href="#" class="rv-link" data-rv-go="1">📋 考績頁填寫自評</a>，約 15 分鐘。自評記名、送出後由主管評核，和匿名的滿意度問卷完全分開。—— Hana</div></div></div>`);
-  });
-  if (isBoss(me) && period && cfg[period] && cfg[period].open === true) {
+  const p = period, c = p && cfg[p];
+  if (c && !/TEST$/.test(p)) {
+    const mine = selfAll[me.uid] || {}, ack = ackAll[me.uid] || {};
+    const dl = daysLeft(c.to), left = dl === null ? '' : dl > 0 ? `，還有 ${dl} 天` : dl === 0 ? '，今天截止' : '';
+    if (!isBoss(me) && myBoss && myBoss.published && !ack.self) {
+      out.push(`<div class="sv-banner rv-banner"><div><b>📋 ${esc(periodLabel(p))}個人績效評估結果已公開</b>
+        <div class="dr-hint">請 <a href="#" class="rv-link" data-rv-go="me">查看評估結果並按確認</a>。—— Hana</div></div></div>`);
+    } else if (c.open === true && !mine.submitted) {
+      out.push(`<div class="sv-banner rv-banner"><div><b>📋 ${esc(periodLabel(p))}個人績效自評開放中${c.to ? `（至 ${md(c.to)}${left}）` : ''}</b>
+        <div class="dr-hint"><a href="#" class="rv-link" data-rv-go="me">點這裡填寫自評</a>，約 15 分鐘${mine.items ? '（已有暫存）' : ''}。自評記名、送出後由主管評核，和匿名的滿意度問卷完全分開。—— Hana</div></div></div>`);
+    } else if (mine.submitted && !(myBoss && myBoss.published && ack.self)) {
+      out.push(`<div class="dr-hint rv-mini">📋 ${esc(periodLabel(p))}自評已送出（<a href="#" class="rv-link" data-rv-go="me">查看</a>）</div>`);
+    }
+  }
+  if (isBoss(me) && c && c.open === true) {
     const all = fillers(), n = all.filter(([uid]) => selfAll[uid] && selfAll[uid].submitted).length;
-    out.push(`<div class="sv-banner rv-banner"><div><b>📋 ${esc(periodLabel(period))}自評進度：已送出 ${n}／${all.length} 人</b>
-      <div class="dr-hint">到 <a href="#" class="rv-link" data-rv-go="1">📋 考績頁</a> 查看並評分。—— Hana</div></div></div>`);
+    out.push(`<div class="sv-banner rv-banner"><div><b>📋 ${esc(periodLabel(p))}自評進度：已送出 ${n}／${all.length} 人</b>
+      <div class="dr-hint">到 <a href="#" class="rv-link" data-rv-go="boss">📋 考績頁</a> 查看並評分。—— Hana</div></div></div>`);
   }
   box.innerHTML = out.join('');
 }
@@ -104,7 +113,9 @@ function renderBanner() {
 // ── 畫面 ──
 function render() {
   const host = $('panel-review'); if (!host || !me || !canUse(me)) return;
-  if (!period) { host.innerHTML = `<div class="card"><div class="empty-state"><div class="icon">📋</div>目前沒有考績期別。每年 6/1、12/1 會由 24 小時 PC 自動開放。</div>${isBoss(me) ? createForm() : ''}</div>`; return; }
+  const subs = isBoss(me) ? `<div class="rv-subs" role="tablist"><button type="button" class="rv-sub${bossSub === 'review' ? ' on' : ''}" data-rv-sub="review" role="tab" aria-selected="${bossSub === 'review'}">考績</button><button type="button" class="rv-sub${bossSub === 'survey' ? ' on' : ''}" data-rv-sub="survey" role="tab" aria-selected="${bossSub === 'survey'}">滿意度問卷</button></div>` : `<div class="rv-back"><a href="#" class="rv-link" data-rv-back="1">← 回總覽</a></div>`;
+  if (isBoss(me) && bossSub === 'survey') { host.innerHTML = subs + '<div id="svAdminHost"></div>'; renderSurveyAdmin(); return; }
+  if (!period) { host.innerHTML = subs + `<div class="card"><div class="empty-state"><div class="icon">📋</div>目前沒有考績期別。每年 6/1、12/1 會由 24 小時 PC 自動開放。</div>${isBoss(me) ? createForm() : ''}</div>`; return; }
   if (dataFor !== period) loadData();
   const c = cfg[period];
   const st = c.open === true ? `<span class="sv-tag sv-tag-open">自評開放中</span>　至 ${md(c.to)}` : '<span class="sv-tag">自評已截止</span>';
@@ -119,9 +130,9 @@ function render() {
       <label class="dr-hint">期限 <input type="date" class="dr-in rv-date" id="rvTo" value="${esc(c.to || '')}"></label><button type="button" class="btn btn-ghost btn-sm" data-rv="setTo">更新期限</button>
       ${/TEST$/.test(period) ? `<button type="button" class="btn btn-ghost btn-sm" data-rv="wipeP">刪除此測試期</button>` : ''}
       <details class="rv-new"><summary class="dr-hint">建立其他期別</summary>${createForm()}</details></div>`;
-    host.innerHTML = head + ctl + bossSummary() + (viewUid ? personCard(viewUid, true) : '');
+    host.innerHTML = subs + head + ctl + bossSummary() + (viewUid ? personCard(viewUid, true) : '');
   } else {
-    host.innerHTML = head + personCard(me.uid, false);
+    host.innerHTML = subs + head + personCard(me.uid, false);
   }
 }
 
@@ -212,9 +223,18 @@ function bossSummary() {
 // ── 互動 ──
 function bind() {
   if (bind.done) return; bind.done = true;
+  window.addEventListener('jf-survey-admin', () => { if (!isBoss(me)) return; bossSub = 'survey'; window.switchTab('review', document.querySelector('.nav-tab[data-tab="review"]')); render(); });
   document.addEventListener('click', async e => {
     const go = e.target.closest('[data-rv-go]');
-    if (go) { e.preventDefault(); window.switchTab('review', document.querySelector('.nav-tab[data-tab="review"]')); return; }
+    if (go) {
+      e.preventDefault();
+      if (go.dataset.rvGo === 'me') { viewUid = isBoss(me) ? me.uid : null; bossSub = 'review'; }
+      window.switchTab('review', document.querySelector('.nav-tab[data-tab="review"]'));
+      render(); window.scrollTo?.(0, 0); return;
+    }
+    const sub = e.target.closest('[data-rv-sub]');
+    if (sub) { bossSub = sub.dataset.rvSub; render(); return; }
+    if (e.target.closest('[data-rv-back]')) { e.preventDefault(); window.switchTab('dashboard', document.querySelector('.nav-tab[data-tab="dashboard"]')); return; }
     const host = $('panel-review'); if (!host || !host.contains(e.target)) return;
     const v = e.target.closest('[data-rv-view]');
     if (v) { e.preventDefault(); viewUid = viewUid === v.dataset.rvView ? null : v.dataset.rvView; bossDraft = null; render(); $('panel-review').querySelector('.rv-person')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }

@@ -749,3 +749,8 @@ body.sv-page { display: block; }
 .rv-banner { margin-bottom: 14px; }
 #panel-review a[data-rv-view] { color: #9CC2FF; text-decoration: none; font-weight: 600; }
 #panel-review a[data-rv-view]:hover { text-decoration: underline; }
+.rv-subs { display: flex; gap: 6px; margin-bottom: 14px; }
+.rv-sub { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text-muted); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.rv-sub.on { background: var(--accent); border-color: var(--accent); color: #0a0a0f; }
+.rv-back { margin-bottom: 12px; }
+.rv-mini { margin: -4px 0 14px 4px; }
