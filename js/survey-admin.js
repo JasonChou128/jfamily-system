@@ -48,16 +48,19 @@ export function setSurveyUser(u) { me = u; watchKeys(); renderBanner(); renderAd
 function renderBanner() {
   const box = $('svDash'); if (!box || !me) return;
   const out = [];
+  // v2.9.3：比照考績——未填顯示連結；這台裝置填過後留一行小字；主管另有份數進度
   if (canFill(me) || isBoss(me)) periods().filter(p => cfg[p].open === true && (!isTestPeriod(p) || isBoss(me))).forEach(p => {
-    if (isDone(p)) return;   // 這台裝置填完就不再提醒（含主管）
     const c = cfg[p], n = count[p] || 0, exp = c.expect || defaultExpect(), k = keys[p], dl = daysLeft(c.to);
     const left = dl === null ? '' : dl > 0 ? `，還有 ${dl} 天` : dl === 0 ? '，今天截止' : '';
     const href = surveyUrl(p) + (k ? '#k=' + encodeURIComponent(k) : '');
-    const done = isDone(p) ? '　<span class="sv-tag sv-tag-open">這台裝置已填寫</span>' : '';
-    out.push(`<div class="sv-banner${isTestPeriod(p) ? ' sv-banner-test' : ''}">
-      <div><b>📝 ${esc(periodLabel(p))}員工滿意度問卷開放中${c.to ? `（至 ${md(c.to)}${left}）` : ''}</b>${done}
-      <div class="dr-hint">${canFill(me) || isTestPeriod(p) ? `<a class="rv-link" href="${esc(href)}" target="_blank" rel="noopener">點這裡填寫問卷</a>（已自動帶入通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>）` : `通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>`}，完全匿名、約 7 分鐘，和記名的考績自評完全分開。目前已收到 ${n}／${exp} 份，已填寫的同仁請忽略這則提醒。—— Hana</div></div>
+    const test = isTestPeriod(p) ? ' sv-banner-test' : '';
+    if (isDone(p)) out.push(`<div class="dr-hint rv-mini">📝 ${esc(periodLabel(p))}滿意度問卷：這台裝置已填寫，謝謝！</div>`);
+    else if (canFill(me) || isTestPeriod(p)) out.push(`<div class="sv-banner${test}">
+      <div><b>📝 ${esc(periodLabel(p))}員工滿意度問卷開放中${c.to ? `（至 ${md(c.to)}${left}）` : ''}</b>
+      <div class="dr-hint"><a class="rv-link" href="${esc(href)}" target="_blank" rel="noopener">點這裡填寫問卷</a>（已自動帶入通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>），完全匿名、約 7 分鐘，和記名的考績自評完全分開。目前已收到 ${n}／${exp} 份。—— Hana</div></div>
     </div>`);
+    if (isBoss(me)) out.push(`<div class="sv-banner${test}"><div><b>📝 ${esc(periodLabel(p))}問卷進度：已收到 ${n}／${exp} 份</b>
+      <div class="dr-hint">到 <a href="#" class="rv-link" data-go-admin="1">📋 考績頁「滿意度問卷」</a> 管理。開放期間看不到結果，截止後才會顯示。—— Hana</div></div></div>`);
   });
   // 主管：截止後 14 天內提醒看結果
   if (isBoss(me)) periods().filter(p => !isTestPeriod(p) && cfg[p].open !== true && cfg[p].closedAt && daysLeft(cfg[p].closedAt) >= -14).forEach(p => {
