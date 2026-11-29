@@ -105,7 +105,7 @@ function renderBanner() {
   if (isBoss(me) && c && c.open === true) {
     const all = fillers(), n = all.filter(([uid]) => selfAll[uid] && selfAll[uid].submitted).length;
     out.push(`<div class="sv-banner rv-banner"><div><b>📋 ${esc(periodLabel(p))}自評進度：已送出 ${n}／${all.length} 人</b>
-      <div class="dr-hint">到 <a href="#" class="rv-link" data-rv-go="boss">📋 考績頁</a> 查看並評分。—— Hana</div></div></div>`);
+      <div class="dr-hint">到 <a href="#" class="rv-link" data-rv-go="boss">📋 考績及問卷</a> 查看並評分。—— Hana</div></div></div>`);
   }
   box.innerHTML = out.join('');
 }
@@ -165,7 +165,8 @@ function metricsBlock(uid, group) {
 function personCard(uid, asBoss) {
   const group = groupOf(uid), T = TEMPLATES[group];
   const self = selfAll[uid] || {}, isMine = uid === me.uid;
-  const sItems = isMine && draft ? draft.items : (self.items || {});
+  const useDraft = isMine && draft && !self.submitted;   // 已送出就以資料庫為準
+  const sItems = useDraft ? draft.items : (self.items || {});
   const boss = asBoss ? (bossDraft && bossDraft.uid === uid ? bossDraft : { ...(bossAll[uid] || {}), uid }) : (myBoss || null);
   const bItems = (boss && boss.items) || {}, bEx = (boss && boss.ex) || {};
   const open = cfg[period].open === true, locked = !!self.submitted || !open;
@@ -179,7 +180,7 @@ function personCard(uid, asBoss) {
       <td>${chips('s:' + k, sItems[k], !selfEditable)}</td>
       ${showBoss ? `<td>${chips('b:' + k, bItems[k], !bossEditable)}</td><td>${bossEditable ? `<textarea class="dr-in rv-ex" data-rv-ex="${k}" rows="2" placeholder="具體事例（必填）">${esc(bEx[k] || '')}</textarea>` : `<div class="rv-ex-ro">${esc(bEx[k] || '')}</div>`}</td>` : ''}</tr>`; }).join('')).join('');
   const tot = `<tr class="rv-tot"><td colspan="3">總分／等第</td><td class="rv-num">${sS.total ?? '—'}<div class="dr-hint">${sS.grade || '自評未完成'}</div></td>${showBoss ? `<td class="rv-num">${bS.total ?? '—'}<div class="dr-hint">${bS.grade || '主管評未完成'}</div></td><td>${sS.total !== null && bS.total !== null ? `自評−主管評：${(Math.round((sS.total - bS.total) * 10) / 10).toFixed(1)}` : ''}</td>` : ''}</tr>`;
-  const goals = isMine && draft ? draft.goals : (self.goals || '');
+  const goals = useDraft ? draft.goals : (self.goals || '');
   const selfBlock = `<div class="rv-field"><label>2027 年個人目標（3 項以內）${isMine ? '' : '（本人填寫）'}</label>${selfEditable ? `<textarea class="dr-in" id="rvGoals" rows="3" maxlength="2000">${esc(goals)}</textarea>` : `<div class="rv-ro">${esc(goals) || '—'}</div>`}</div>`;
   const bf = (k, label) => `<div class="rv-field"><label>${label}</label>${bossEditable ? `<textarea class="dr-in" data-rv-bf="${k}" rows="3">${esc((boss && boss[k]) || '')}</textarea>` : `<div class="rv-ro">${esc((boss && boss[k]) || '') || '—'}</div>`}</div>`;
   const bossFields = showBoss ? (group === 'senior' ? bf('early', '2026/1～9 月重大事例') : '') + bf('pros', '主要優點') + bf('cons', '待改善事項') : '';

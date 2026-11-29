@@ -60,12 +60,12 @@ function renderBanner() {
       <div class="dr-hint"><a class="rv-link" href="${esc(href)}" target="_blank" rel="noopener">點這裡填寫問卷</a>（已自動帶入通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>），完全匿名、約 7 分鐘，和記名的考績自評完全分開。目前已收到 ${n}／${exp} 份。—— Hana</div></div>
     </div>`);
     if (isBoss(me)) out.push(`<div class="sv-banner${test}"><div><b>📝 ${esc(periodLabel(p))}問卷進度：已收到 ${n}／${exp} 份</b>
-      <div class="dr-hint">到 <a href="#" class="rv-link" data-go-admin="1">📋 考績頁「滿意度問卷」</a> 管理。開放期間看不到結果，截止後才會顯示。—— Hana</div></div></div>`);
+      <div class="dr-hint">到 <a href="#" class="rv-link" data-go-admin="1">📋 考績及問卷「滿意度問卷」</a> 管理。開放期間看不到結果，截止後才會顯示。—— Hana</div></div></div>`);
   });
   // 主管：截止後 14 天內提醒看結果
   if (isBoss(me)) periods().filter(p => !isTestPeriod(p) && cfg[p].open !== true && cfg[p].closedAt && daysLeft(cfg[p].closedAt) >= -14).forEach(p => {
     out.push(`<div class="sv-banner"><div><b>📊 ${esc(periodLabel(p))}員工滿意度問卷已截止（${md(cfg[p].closedAt)}）</b>
-      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到 <a href="#" class="rv-link" data-go-admin="1">📋 考績頁「滿意度問卷」看結果</a>。—— Hana</div></div></div>`);
+      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到 <a href="#" class="rv-link" data-go-admin="1">📋 考績及問卷「滿意度問卷」看結果</a>。—— Hana</div></div></div>`);
   });
   box.innerHTML = out.join('');
   if (!renderBanner.bound) {
