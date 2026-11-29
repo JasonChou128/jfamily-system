@@ -21,7 +21,8 @@ const daysLeft = to => to ? Math.round((new Date(to + 'T00:00:00') - new Date(to
 const fillers = () => Object.entries(users).filter(([, u]) => canUse(u)).sort((a, b) => tierOf(b[1]) - tierOf(a[1]) || String(a[1].name).localeCompare(String(b[1].name)));
 const nameOf = uid => { const u = users[uid] || {}; return `${u.name || '—'}${u.cname ? '　' + u.cname : ''}`; };
 const groupOf = uid => (cfg[period] && cfg[period].groups && cfg[period].groups[uid]) || (tierOf(users[uid]) >= 4 ? 'manager' : 'senior');
-const periods = () => Object.keys(cfg).filter(p => PERIOD_RE.test(p)).sort().reverse();
+// 測試期只有主管看得到；正式期別排在測試期前面
+const periods = () => Object.keys(cfg).filter(p => PERIOD_RE.test(p) && (isBoss(me) || !/TEST$/.test(p))).sort((a, b) => (/TEST$/.test(a) - /TEST$/.test(b)) || b.localeCompare(a));
 function toast(m) { let t = $('rvToast'); if (!t) { t = document.createElement('div'); t.id = 'rvToast'; t.className = 'dr-toast'; document.body.appendChild(t); } t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2400); }
 
 export function startReview(user) {
