@@ -708,3 +708,44 @@ body.sv-page { display: block; }
 .sv-sign { color: var(--text-muted); margin-top: 6px; }
 @media (max-width: 480px) { .sv-nps { grid-template-columns: repeat(6, 1fr); } }
 .sv-key { color: var(--accent); font-size: 14px; }
+
+/* ═════════════ v2.9 個人績效評估（考績） ═════════════ */
+.rv-link { color: #9CC2FF; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+.rv-link:hover { color: #C9DDFF; }
+.rv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rv-head h2 { font-size: 17px; margin-bottom: 4px; }
+.rv-sel { width: auto !important; min-width: 150px; }
+.rv-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; }
+.rv-date { width: auto !important; padding: 5px 8px !important; font-size: 12.5px !important; }
+.rv-new { flex-basis: 100%; }
+.rv-new summary { cursor: pointer; }
+.rv-who { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; }
+.rv-who b { font-size: 16px; }
+.rv-gsel { width: auto !important; padding: 5px 10px !important; font-size: 13px !important; }
+.rv-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; }
+.rv-metrics div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--border); padding: 5px 0; font-size: 13px; }
+.rv-metrics span { color: var(--text-muted); }
+.rv-metrics b { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+.rv-legend { margin-bottom: 10px; }
+.rv-legend summary { cursor: pointer; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+.rv-table td { vertical-align: middle; }
+.rv-dim td { background: rgba(46,117,182,.14); font-weight: 700; }
+.rv-tot td { font-weight: 700; border-top: 2px solid var(--border); }
+.rv-num { text-align: center; font-family: 'JetBrains Mono', monospace; }
+.rv-chips { display: flex; gap: 4px; }
+.rv-chip { min-width: 34px; min-height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-weight: 700; font-size: 14px; cursor: pointer; }
+.rv-chip.on { background: var(--accent); border-color: var(--accent); color: #0a0a0f; }
+.rv-chip:disabled { cursor: default; opacity: .55; }
+.rv-chip.on:disabled { opacity: .9; }
+.rv-ex { min-width: 220px; font-size: 13px !important; padding: 6px 8px !important; resize: vertical; }
+.rv-ex-ro { font-size: 13px; line-height: 1.6; min-width: 160px; }
+.rv-field { margin-top: 14px; }
+.rv-field label { display: block; font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px; }
+.rv-field textarea { resize: vertical; line-height: 1.6; }
+.rv-ro { background: var(--surface2); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; line-height: 1.7; white-space: pre-wrap; }
+.rv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.rv-cur td { background: rgba(232,193,74,.08); }
+.rv-warn { background: rgba(232,193,74,.25); }
+.rv-banner { margin-bottom: 14px; }
+#panel-review a[data-rv-view] { color: #9CC2FF; text-decoration: none; font-weight: 600; }
+#panel-review a[data-rv-view]:hover { text-decoration: underline; }

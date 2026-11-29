@@ -49,27 +49,25 @@ function renderBanner() {
   const box = $('svDash'); if (!box || !me) return;
   const out = [];
   if (canFill(me) || isBoss(me)) periods().filter(p => cfg[p].open === true && (!isTestPeriod(p) || isBoss(me))).forEach(p => {
-    if (isDone(p) && !isBoss(me)) return;
+    if (isDone(p)) return;   // 這台裝置填完就不再提醒（含主管）
     const c = cfg[p], n = count[p] || 0, exp = c.expect || defaultExpect(), k = keys[p], dl = daysLeft(c.to);
     const left = dl === null ? '' : dl > 0 ? `，還有 ${dl} 天` : dl === 0 ? '，今天截止' : '';
     const href = surveyUrl(p) + (k ? '#k=' + encodeURIComponent(k) : '');
     const done = isDone(p) ? '　<span class="sv-tag sv-tag-open">這台裝置已填寫</span>' : '';
     out.push(`<div class="sv-banner${isTestPeriod(p) ? ' sv-banner-test' : ''}">
       <div><b>📝 ${esc(periodLabel(p))}員工滿意度問卷開放中${c.to ? `（至 ${md(c.to)}${left}）` : ''}</b>${done}
-      <div class="dr-hint">完全匿名、約 7 分鐘。通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>　目前已收到 ${n}／${exp} 份，已填寫的同仁請忽略這則提醒。—— Hana</div></div>
-      ${canFill(me) || isTestPeriod(p) ? `<a class="btn btn-primary btn-sm" href="${esc(href)}" target="_blank" rel="noopener">前往填寫</a>` : ''}
+      <div class="dr-hint">${canFill(me) || isTestPeriod(p) ? `<a class="rv-link" href="${esc(href)}" target="_blank" rel="noopener">點這裡填寫問卷</a>（已自動帶入通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>）` : `通關碼 <span class="sv-mono sv-key">${esc(k || '讀取中')}</span>`}，完全匿名、約 7 分鐘，和記名的考績自評完全分開。目前已收到 ${n}／${exp} 份，已填寫的同仁請忽略這則提醒。—— Hana</div></div>
     </div>`);
   });
   // 主管：截止後 14 天內提醒看結果
   if (isBoss(me)) periods().filter(p => !isTestPeriod(p) && cfg[p].open !== true && cfg[p].closedAt && daysLeft(cfg[p].closedAt) >= -14).forEach(p => {
     out.push(`<div class="sv-banner"><div><b>📊 ${esc(periodLabel(p))}員工滿意度問卷已截止（${md(cfg[p].closedAt)}）</b>
-      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到管理頁「員工滿意度問卷」看結果。—— Hana</div></div>
-      <button type="button" class="btn btn-ghost btn-sm" data-go-admin="1">看結果</button></div>`);
+      <div class="dr-hint">共收到 ${count[p] || 0} 份，請到 <a href="#" class="rv-link" data-go-admin="1">⚙️ 管理頁看結果</a>。—— Hana</div></div></div>`);
   });
   box.innerHTML = out.join('');
   if (!renderBanner.bound) {
     renderBanner.bound = true;
-    box.addEventListener('click', e => { if (e.target.closest('[data-go-admin]')) window.switchTab('admin', document.querySelector('.nav-tab[data-tab="admin"]')); });
+    box.addEventListener('click', e => { if (e.target.closest('[data-go-admin]')) { e.preventDefault(); } if (e.target.closest('[data-go-admin]')) window.switchTab('admin', document.querySelector('.nav-tab[data-tab="admin"]')); });
   }
 }
 

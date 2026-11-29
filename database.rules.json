@@ -247,6 +247,68 @@
           }
         }
       }
+    },
+    "review": {
+      "cfg": {
+        ".read": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin') || (auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && (root.child('users').child(auth.uid).child('report').val() === true || (!root.child('users').child(auth.uid).child('report').exists() && root.child('users').child(auth.uid).child('tier').val() !== 2)))))",
+        "$p": {
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".validate": "$p.matches(/^20[0-9][0-9](H1|H2|TEST)$/)"
+        }
+      },
+      "self": {
+        "$p": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && (auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && (root.child('users').child(auth.uid).child('report').val() === true || (!root.child('users').child(auth.uid).child('report').exists() && root.child('users').child(auth.uid).child('tier').val() !== 2)))))",
+            ".write": "auth != null && auth.uid === $uid && (auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || (root.child('users').child(auth.uid).child('role').val() === 'eng' && (root.child('users').child(auth.uid).child('report').val() === true || (!root.child('users').child(auth.uid).child('report').exists() && root.child('users').child(auth.uid).child('tier').val() !== 2))))) && root.child('review').child('cfg').child($p).child('open').val() === true && (!data.exists() || data.child('submitted').val() !== true)",
+            ".validate": "newData.hasChildren(['items', 'submitted'])",
+            "items": {
+              "$i": {
+                ".validate": "$i.matches(/^i[1-4]_[1-3]$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 === 0"
+              }
+            },
+            "goals": {
+              ".validate": "newData.isString() && newData.val().length <= 2000"
+            },
+            "submitted": {
+              ".validate": "newData.isBoolean()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "submittedAt": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "boss": {
+        "$p": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid && data.child('published').val() === true"
+          }
+        }
+      },
+      "ack": {
+        "$p": {
+          ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            "self": {
+              ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('review').child('boss').child($p).child($uid).child('published').val() === true",
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            }
+          }
+        }
+      }
     }
   }
 }
