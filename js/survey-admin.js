@@ -23,10 +23,17 @@ const periods = () => Object.keys(cfg).filter(p => PERIOD_RE.test(p)).sort().rev
 export function startSurvey(user) {
   me = user;
   if (!me || isPartner(me)) return;
-  onValue(ref(db, 'survey/cfg'), s => { cfg = s.val() || {}; renderBanner(); renderAdmin(); });
+  onValue(ref(db, 'survey/cfg'), s => { cfg = s.val() || {}; if (isBoss(me)) watchKeys(); renderBanner(); renderAdmin(); });
   onValue(ref(db, 'survey/count'), s => { count = s.val() || {}; renderBanner(); renderAdmin(); });
-  if (isBoss(me)) onValue(ref(db, 'survey/keys'), s => { keys = s.val() || {}; renderAdmin(); });
   bindAdmin();
+}
+// v2.8.1：通關碼的讀取權限設在各期別（survey/keys/{期別}），不能整包讀取，所以逐期監聽
+const keyWatch = {};
+function watchKeys() {
+  Object.keys(cfg).filter(p => PERIOD_RE.test(p) && !keyWatch[p]).forEach(p => {
+    keyWatch[p] = onValue(ref(db, `survey/keys/${p}`), s => { if (s.exists()) keys[p] = s.val(); else delete keys[p]; renderAdmin(); }, () => { delete keyWatch[p]; });
+  });
+  Object.keys(keyWatch).filter(p => !cfg[p]).forEach(p => { keyWatch[p](); delete keyWatch[p]; delete keys[p]; });
 }
 export function setSurveyUsers(u) { users = u || {}; renderAdmin(); }
 export function setSurveyUser(u) { me = u; renderBanner(); renderAdmin(); }
@@ -104,7 +111,8 @@ function bindAdmin() {
         await set(ref(db, `survey/cfg/${np}`), { open: false, expect: exp, to, ver: 1 });
         msg(`已建立 ${periodLabel(np)}，確認後按「開放」。`);
       } else if (act === 'open') {
-        if (!keys[p]) await set(ref(db, `survey/keys/${p}`), randomPass());
+        const k = (await get(ref(db, `survey/keys/${p}`))).val();
+        if (!k) await set(ref(db, `survey/keys/${p}`), randomPass());
         await update(ref(db, `survey/cfg/${p}`), { open: true, closedAt: null });
         msg(`${periodLabel(p)} 已開放。請按「複製公告」貼到 LINE 群組。`);
       } else if (act === 'close') {
@@ -117,6 +125,8 @@ function bindAdmin() {
         msg('已更換通關碼。');
       } else if (act === 'notice') {
         const c = cfg[p];
+        if (!keys[p]) keys[p] = (await get(ref(db, `survey/keys/${p}`))).val();
+        if (!keys[p]) { msg('讀不到通關碼，請按「截止」後再按「換通關碼」。'); return; }
         const text = `【${periodLabel(p)}員工滿意度問卷】\n問卷網址：${surveyUrl(p)}\n通關碼：${keys[p]}\n${c.to ? `填寫期限：${c.to.replace(/-/g, '/')}\n` : ''}問卷完全匿名，不需登入，約 7 分鐘。我只會看截止後的整體結果，不會追查是誰寫的。結果會在團隊會議分享，並說明根據大家的意見改了什麼。`;
         try { await navigator.clipboard.writeText(text); msg('公告已複製，可以貼到 LINE 群組。'); }
         catch { prompt('請複製以下公告：', text); }
