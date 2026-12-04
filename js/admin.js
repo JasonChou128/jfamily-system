@@ -64,8 +64,18 @@ const escA = s0 => String(s0 ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<
 export function renderUserList(currentUser, users) {
   if (!currentUser || !isBoss(currentUser)) return;
   const self = uid => uid === currentUser.uid;
-  document.getElementById('userList').innerHTML = Object.entries(users).sort((a, b) => (a[1].role === 'pending' ? 0 : 1) - (b[1].role === 'pending' ? 0 : 1) || tierOf(b[1]) - tierOf(a[1]) || String(a[1].name).localeCompare(String(b[1].name))).map(([uid, u]) => {
-    const t = isPartner(u) ? 'P' : tierOf(u), pend = u.role === 'pending', part = isPartner(u);
+  document.getElementById('userList').innerHTML = Object.entries(users).sort((a, b) => (a[1].role === 'pending' ? 0 : a[1].role === 'left' ? 2 : 1) - (b[1].role === 'pending' ? 0 : b[1].role === 'left' ? 2 : 1) || tierOf(b[1]) - tierOf(a[1]) || String(a[1].name).localeCompare(String(b[1].name))).map(([uid, u]) => {
+    const t = isPartner(u) ? 'P' : tierOf(u), pend = u.role === 'pending', part = isPartner(u), left = u.role === 'left';
+    if (left) return `
+    <tr style="opacity:.6">
+      <td>${escA(u.name)}</td>
+      <td style="font-size:12px;color:var(--text-muted)">${escA(u.email)}</td>
+      <td colspan="4"><span class="role-badge pending">已停用（離職${u.leftAt ? ' ' + escA(u.leftAt) : ''}）</span></td>
+      <td><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-ghost btn-sm" onclick="window.restoreUser('${uid}')">恢復</button>
+        <button class="btn btn-danger btn-sm" onclick="window.deleteUser('${uid}')">刪除</button>
+      </div></td>
+    </tr>`;
     return `
     <tr>
       <td>
@@ -83,6 +93,7 @@ export function renderUserList(currentUser, users) {
         ${pend
           ? `<button class="btn btn-primary btn-sm" onclick="window.toggleAdmin('${uid}','eng')">核准</button>`
           : `<button class="btn btn-primary btn-sm" onclick="window.saveTier('${uid}')">儲存權限</button>`}
+        ${!self(uid) && !pend ? `<button class="btn btn-ghost btn-sm" onclick="window.disableUser('${uid}')">停用（離職）</button>` : ''}
         ${!self(uid) ? `<button class="btn btn-danger btn-sm" onclick="window.deleteUser('${uid}')">刪除</button>` : ''}
       </div></td>
     </tr>`;
@@ -134,6 +145,20 @@ export async function toggleAdmin(uid, role) {
   await update(ref(db, `users/${uid}`), role === 'eng' ? { role, tier: 1, report: true } : { role });
 }
 
+// v2.9.5 離職停用：保留姓名（舊日報、油資、月報照常顯示），不能登入、不列入應回報名單與統計；等級保留以便恢復
+export async function disableUser(uid) {
+  const u = (window.__jfUsers || {})[uid] || {};
+  if (!confirm(`停用「${u.name || uid}」？\n停用後無法登入，不再列入應回報名單與統計；舊日報仍顯示姓名。\n可隨時按「恢復」。\n（登入帳號建議另至 Firebase 主控台 Authentication 停用）`)) return;
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  try { await update(ref(db, `users/${uid}`), { role: 'left', leftAt: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, report: false, inv: false, ebo: null }); }
+  catch (e) { alert('停用失敗：' + e.message); }
+}
+export async function restoreUser(uid) {
+  const u = (window.__jfUsers || {})[uid] || {};
+  if (!confirm(`恢復「${u.name || uid}」的帳號？（恢復為 ${Number(u.tier) === 4 ? '4 主管' : (Number(u.tier) || 1) + ' 級'}，需要填日報）`)) return;
+  try { await update(ref(db, `users/${uid}`), { role: Number(u.tier) === 4 ? 'admin' : 'eng', leftAt: null, report: null }); }
+  catch (e) { alert('恢復失敗：' + e.message); }
+}
 export async function deleteUser(uid) {
   // v1.6：此處只刪除系統資料；登入帳號需另至 Firebase 主控台 Authentication 刪除
   if (confirm('確定刪除此帳號？\n（登入帳號請另至 Firebase 主控台刪除）')) await remove(ref(db, `users/${uid}`));

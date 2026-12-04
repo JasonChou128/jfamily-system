@@ -40,6 +40,12 @@ export function watchAuth(onIn, onOut) {
         setError('帳號尚待管理員核准，核准後即可登入');
         return;
       }
+      if (data.role === 'left') {             // v2.9.5 離職停用
+        await signOut(auth);
+        setSuccess('');
+        setError('此帳號已停用');
+        return;
+      }
       currentUser = { uid: fbUser.uid, ...data, email: fbUser.email };
       onIn(currentUser);
     } catch (e) {
