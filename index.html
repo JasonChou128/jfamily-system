@@ -484,7 +484,7 @@ import { startFab, bindFabPanel, setFabLang } from './js/fabtickets.js';
 import { startEbo, setEboUser } from './js/ebo.js';
 import { startSurvey, setSurveyUsers, setSurveyUser } from './js/survey-admin.js';
 import { startReview, setReviewUsers, setReviewUser } from './js/review.js';
-import { renderUserList, saveTier as _stier, toggleEditUser as _teu, saveUserEdit as _sue, toggleAdmin as _ta, deleteUser as _du, disableUser as _dis, restoreUser as _rst, generateReport as _gr, initHolidayAdmin, renderHolidayAdmin, loadPresetHolidays as _lph, addManualHoliday as _amh, deleteHoliday as _dh } from './js/admin.js';
+import { renderUserList, saveTier as _stier, toggleEditUser as _teu, saveUserEdit as _sue, toggleAdmin as _ta, deleteUser as _du, generateReport as _gr, initHolidayAdmin, renderHolidayAdmin, loadPresetHolidays as _lph, addManualHoliday as _amh, deleteHoliday as _dh } from './js/admin.js';
 
 let currentUser = null;
 let tickets = {}, inventory = {}, events = {}, attendance = {}, users = {};
@@ -571,8 +571,8 @@ window.saveUserEdit = uid => _sue(uid);
 window.toggleAdmin = (uid, role) => _ta(uid, role);
 window.saveTier = uid => _stier(uid, currentUser, users);
 window.deleteUser = uid => _du(uid);
-window.disableUser = uid => _dis(uid);
-window.restoreUser = uid => _rst(uid);
+// v2.9.5：新增的匯出用 namespace 取用，避免瀏覽器仍快取舊版 admin.js 時整頁無法載入
+import('./js/admin.js').then(A => { window.disableUser = uid => A.disableUser ? A.disableUser(uid) : alert('請重新整理頁面（Ctrl+F5）後再試'); window.restoreUser = uid => A.restoreUser ? A.restoreUser(uid) : alert('請重新整理頁面（Ctrl+F5）後再試'); });
 window.loadPresetHolidays = () => _lph();
 window.addManualHoliday = () => _amh();
 window.deleteHoliday = (yr, date) => _dh(yr, date);
