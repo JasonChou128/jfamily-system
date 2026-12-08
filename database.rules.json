@@ -309,6 +309,10 @@
           }
         }
       }
+    },
+    "attBeta": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')"
     }
   }
 }
