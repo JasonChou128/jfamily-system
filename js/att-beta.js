@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.4';
+import * as A from './att-core.js?v=2.10.5';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -154,7 +154,11 @@ async function submitLeave() {
   const hours = A.leaveHours(s, e, office(uid), d => isWorkdayFor(uid, d));
   if (!hours) return alert('這段期間沒有工作時數（可能都是假日或下班時間）');
   if (!reason) return alert('請填寫事由');
-  if (type === '補休') { const av = await compAvail(uid, s.slice(0, 10)); if (hours > av) return alert(`本期補休餘額只有 ${av} 小時`); }
+  if (type === '補休') {
+    const c1 = A.cycleOf(s.slice(0, 10)), c2 = A.cycleOf(e.slice(0, 10));
+    if (c1.key !== c2.key) return alert(`補休不能跨期：本期到 ${fmtD(c1.to)} 為止。請拆成兩張假單，${fmtD(c1.to)} 以前用本期補休，${fmtD(c2.from)} 以後用下一期補休。`);
+    if (today() > A.addDays(c1.to, 3)) return alert(`${c1.label} 已結算，未休補休已轉為加班費，不能再申請這一期的補休。`);
+    const av = await compAvail(uid, s.slice(0, 10)); if (hours > av) return alert(`本期補休餘額只有 ${av} 小時`); }
   const kind = A.leaveKind(s, today()), now = Date.now();
   const L = { uid, type, start: s, end: e, hours, reason, agent: $('abAgent').value || '', kind, createdAt: now, createdBy: me.uid, status: kind === 'pre' ? 'pending' : 'sent' };
   if (kind === 'pre') L.autoAt = A.autoSendAt(now, s, d => isWorkdayFor(uid, d));
@@ -197,7 +201,7 @@ ${esc(cn(L.uid))} 申請${esc(L.type)}
 代理人：${esc(L.agent ? cn(L.agent) : '（無）')}
 事由：${esc(L.reason)}
 ${esc(m.note || '')}</div>${m.attach ? `<div class="ab-row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="abMailCard">下載附件預覽（個人假卡）</button></div>` : ''}`;
-  if (m.attach) $('abMailCard').onclick = () => exportCard(L.uid, +L.start.slice(0, 4)).catch(e => alert(e.message || e));
+  if (m.attach) $('abMailCard').onclick = () => exportCard(L.uid, +L.start.slice(0, 4), L).catch(e => alert(e.message || e));
   $('abMailModal').classList.add('open');
 }
 
@@ -314,7 +318,7 @@ const fillC = (c, argb) => { c.fill = { type: 'pattern', pattern: 'solid', fgCol
 const labelC = c => { c.font = { name: FONT, size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; fillC(c, MID); c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BD; };
 const valC = (c, v, align = 'center') => { c.value = v; c.font = { name: FONT, size: 10 }; c.alignment = { horizontal: align, vertical: 'middle', wrapText: true }; c.border = BD; };
 
-async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value) {
+async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value, L = null) {
   await loadExcelJS(); const wb = new window.ExcelJS.Workbook(), nm = cn(uid), ws = wb.addWorksheet(nm.slice(0, 30), { views: [{ showGridLines: false }] });
   const { b, ls, rows } = cardData(uid, Y);
   const W = [5, 11, 14, 22, 7, 21, 11, 9, 18]; ws.columns = W.map(w => ({ width: w }));
@@ -337,10 +341,12 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   row(ws, r, ['假別', '', '', '額度（小時）', '已用', '剩餘', '說明', '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9); ws.getRow(r++).height = 20;
   rows.forEach(x => { row(ws, r, [x.t, '', '', x.q ?? '—', x.used, x.left ?? '—', x.note, '', ''], x.left != null && x.left < 0 ? { fill: 'FFF4CCCC' } : {}); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9);
     const nc = ws.getCell(r, 7); nc.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; if (/待核對|待公告/.test(x.note)) fillC(nc, YEL); ws.getRow(r).height = fitH([x.note], [W[6] + W[7] + W[8]]); r++; });
-  // 簽核欄
+  // 簽核欄（代理人：信件附件取該張假單；從假卡匯出取最近一張有代理人的假單）
+  const lastAg = L ? L.agent : ([...ls].filter(x => x.agent && A.COUNTED(x.st)).sort((a, c) => c.createdAt - a.createdAt)[0] || {}).agent;
+  const agentName = lastAg ? cn(lastAg) : '';
   r++; [['申請人', 1, 3], ['代理人', 4, 4], ['主管', 5, 6], ['管理部', 7, 8], ['總經理', 9, 9]].forEach(([k, a, z]) => { ws.mergeCells(r, a, r, z); ws.mergeCells(r + 1, a, r + 3, z);
     const c = ws.getCell(r, a); c.value = k; labelC(c); for (let rr = r; rr <= r + 3; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD;
-    const v = signOf(uid)[k]; if (v) valC(ws.getCell(r + 1, a), v); });
+    const v = k === '代理人' ? agentName : signOf(uid)[k]; if (v) valC(ws.getCell(r + 1, a), v); });
   ws.getRow(r).height = 20; [1, 2, 3].forEach(i => { ws.getRow(r + i).height = 20; }); r += 4;
   r++; ws.mergeCells(r, 1, r, 9); const nt = ws.getCell(r, 1);
   nt.value = '說明：請假以小時計，依南北上班時間扣除午休 12:00–13:00。特休採曆年制，年度終結未休時數依勞基法施行細則第 24 條之 1 折發工資。補休須於當期（25 日至隔月 24 日）休畢，未休依原加班費率轉為加班費。';
