@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.3';
+import * as A from './att-core.js?v=2.10.4';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -19,6 +19,9 @@ const members = () => Object.entries(users).filter(([, u]) => u && (u.role === '
 const uname = uid => (users[uid] && (users[uid].name || users[uid].email)) || '（未知）';
 const office = uid => (users[uid] && users[uid].office) === 'tn' ? 'tn' : 'tf';
 const cn = uid => (users[uid] && (users[uid].cname || users[uid].name || users[uid].email)) || '（未知）'; // 正式文件用中文姓名
+// 簽核欄預填：申請人＝本人中文姓名；工程師（等級 1）的主管＝主管（等級 4）中文姓名；助理與主管本人不預填主管
+const tierNum = uid => { const u = users[uid] || {}, t = Number(u.tier); return t >= 1 && t <= 4 ? t : (u.role === 'admin' ? 4 : 1); };
+const signOf = uid => ({ '申請人': cn(uid), '主管': tierNum(uid) === 1 ? cn(me.uid) : '' });
 const officeName = uid => office(uid) === 'tn' ? '南部' : '北部';
 const guessHire = uid => { const n = ((users[uid] && users[uid].name) || '').toLowerCase(), e = ((users[uid] && users[uid].email) || '').toLowerCase(); const g = HIRE_GUESS.find(([zh, en]) => n.includes(zh.toLowerCase()) || n.includes(en) || e.startsWith(en)); return g ? g[2] : ''; };
 const hireOf = uid => (B.staff[uid] && B.staff[uid].hire) || '';
@@ -336,7 +339,8 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
     const nc = ws.getCell(r, 7); nc.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; if (/待核對|待公告/.test(x.note)) fillC(nc, YEL); ws.getRow(r).height = fitH([x.note], [W[6] + W[7] + W[8]]); r++; });
   // 簽核欄
   r++; [['申請人', 1, 3], ['代理人', 4, 4], ['主管', 5, 6], ['管理部', 7, 8], ['總經理', 9, 9]].forEach(([k, a, z]) => { ws.mergeCells(r, a, r, z); ws.mergeCells(r + 1, a, r + 3, z);
-    const c = ws.getCell(r, a); c.value = k; labelC(c); for (let rr = r; rr <= r + 3; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD; });
+    const c = ws.getCell(r, a); c.value = k; labelC(c); for (let rr = r; rr <= r + 3; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD;
+    const v = signOf(uid)[k]; if (v) valC(ws.getCell(r + 1, a), v); });
   ws.getRow(r).height = 20; [1, 2, 3].forEach(i => { ws.getRow(r + i).height = 20; }); r += 4;
   r++; ws.mergeCells(r, 1, r, 9); const nt = ws.getCell(r, 1);
   nt.value = '說明：請假以小時計，依南北上班時間扣除午休 12:00–13:00。特休採曆年制，年度終結未休時數依勞基法施行細則第 24 條之 1 折發工資。補休須於當期（25 日至隔月 24 日）休畢，未休依原加班費率轉為加班費。';
@@ -369,7 +373,8 @@ async function exportOt() {
     ws.getRow(r).height = 20; r++; });
   // 簽名欄
   [['申請人', 7, 8], ['主管', 9, 9], ['管理部', 10, 10]].forEach(([k, a, z]) => { if (a !== z) { ws.mergeCells(sStart, a, sStart, z); ws.mergeCells(sStart + 1, a, sStart + 4, z); } else ws.mergeCells(sStart + 1, a, sStart + 4, a);
-    const c = ws.getCell(sStart, a); c.value = k; labelC(c); for (let rr = sStart; rr <= sStart + 4; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD; });
+    const c = ws.getCell(sStart, a); c.value = k; labelC(c); for (let rr = sStart; rr <= sStart + 4; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD;
+    const v = signOf(uid)[k]; if (v) valC(ws.getCell(sStart + 1, a), v); });
   r++; ws.mergeCells(r, 1, r, 10); const nt = ws.getCell(r, 1);
   nt.value = '費率：平日前 2 小時 1.33、第 3 小時起 1.66、假日 2 倍；台積電假日進場當日 2,000 元不論時數，不得選補休。工時依日報，單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分為加班。';
   nt.font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; nt.alignment = { vertical: 'top', wrapText: true }; ws.getRow(r).height = 30;
