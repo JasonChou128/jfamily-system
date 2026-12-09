@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js';
+import * as A from './att-core.js?v=2.10.1';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
