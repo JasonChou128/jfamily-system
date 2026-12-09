@@ -60,6 +60,7 @@ function injectUi() {
     <div class="form-group"><label>代理人</label><select class="dr-in" id="abAgent"></select></div></div>
     <div id="abBal"></div>
     <div class="dr-grid"><div class="form-group"><label>開始</label><input class="dr-in" type="datetime-local" id="abStart"></div><div class="form-group"><label>結束</label><input class="dr-in" type="datetime-local" id="abEnd"></div></div>
+    <div class="ab-row" style="margin:-4px 0 6px"><span class="dr-hint">快速帶入（依請假人的上班時間）：</span><button type="button" class="btn btn-ghost btn-sm" data-ab-quick="day">一天</button><button type="button" class="btn btn-ghost btn-sm" data-ab-quick="am">上午</button><button type="button" class="btn btn-ghost btn-sm" data-ab-quick="pm">下午</button></div>
     <div class="dr-hint" id="abCalc" style="margin:6px 0"></div>
     <div class="form-group"><label>事由</label><textarea class="dr-in" id="abReason" rows="2"></textarea></div>
     <div id="abConflict"></div>
@@ -71,6 +72,10 @@ function injectUi() {
     <div class="dr-grid"><div class="form-group"><label>人員</label><select class="dr-in" id="abOtWho"></select></div><div class="form-group"><label>期間</label><select class="dr-in" id="abOtMode"><option value="cycle">依週期（25 日～隔月 24 日）</option><option value="range">自訂日期區間</option></select></div>
     <div class="form-group" id="abOtCycBox"><label>週期</label><select class="dr-in" id="abOtCyc"></select></div><div class="form-group" id="abOtFromBox" hidden><label>起始日</label><input class="dr-in" type="date" id="abOtFrom"></div><div class="form-group" id="abOtToBox" hidden><label>結束日</label><input class="dr-in" type="date" id="abOtTo"></div></div>
     <div id="abOt"><p class="dr-hint">選擇人員與期間</p></div></div>
+  <div class="card"><div class="card-title"><span>📧 請假通知收件人</span><button class="btn btn-primary btn-sm" id="abMailSave">儲存收件人</button></div>
+    <div class="form-group"><label>收件人（請假者本人會自動加入；多位以逗號分隔）</label><input class="dr-in" id="abMailTo"></div>
+    <div class="form-group"><label>副本</label><input class="dr-in" id="abMailCc"></div>
+    <p class="dr-hint">事前請假的「待核准」通知只寄給主管本人。</p></div>
   <div class="card"><div class="card-title"><span>👥 人員到職日（特休計算用）</span><button class="btn btn-primary btn-sm" id="abStaffSave">儲存</button></div><p class="dr-hint" style="margin-bottom:8px">黃色為系統依姓名帶入的建議值，按「儲存」後生效。</p><div id="abStaff"></div></div>
   <div class="modal-overlay" id="abMailModal"><div class="modal" style="max-width:620px"><div class="modal-title">📧 信件預覽（測試版不實際寄出）</div><div id="abMailBody"></div><div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('abMailModal')">關閉</button></div></div></div>`;
   const yr = new Date().getFullYear(), ys = [yr - 1, yr, yr + 1].map(y => `<option ${y === yr ? 'selected' : ''}>${y}</option>`).join('');
@@ -85,8 +90,10 @@ function injectUi() {
   ['abOtWho', 'abOtCyc', 'abOtFrom', 'abOtTo'].forEach(id => $(id).onchange = loadOt);
   $('abOtMode').onchange = () => { const r = $('abOtMode').value === 'range'; $('abOtCycBox').hidden = r; $('abOtFromBox').hidden = !r; $('abOtToBox').hidden = !r; loadOt(); };
   $('abOtXlsx').onclick = () => exportOt().catch(e => alert('匯出失敗：' + (e.message || e)));
-  $('abStaffSave').onclick = saveStaff;
-  const t = today(); $('abStart').value = `${A.addDays(t, 1)}T09:00`; $('abEnd').value = `${A.addDays(t, 1)}T18:00`;
+  $('abStaffSave').onclick = saveStaff; $('abMailSave').onclick = saveMailCfg;
+  document.querySelectorAll('[data-ab-quick]').forEach(b => b.onclick = () => quick(b.dataset.abQuick));
+  $('abWho').addEventListener('change', () => { const d1 = ($('abStart').value || '').slice(0, 10), d2 = ($('abEnd').value || '').slice(0, 10); if (d1 && isDefaultTimes()) setTimes(d1, d2, 'day'); });
+  quick('day', A.addDays(today(), 1));
 }
 
 function fillSelect(id, withMe) {
@@ -97,7 +104,7 @@ function fillSelect(id, withMe) {
 function renderAll() {
   if (!started || !$('abWho')) return;
   ['abWho', 'abCardWho', 'abOtWho'].forEach(id => fillSelect(id, true)); fillSelect('abAgent');
-  renderForm(); renderList(); renderCard(); renderStaff();
+  renderForm(); renderList(); renderCard(); renderStaff(); renderMailCfg();
 }
 
 // ── 餘額 ──
@@ -115,7 +122,7 @@ function renderForm() {
   const s = $('abStart').value, e = $('abEnd').value, Y = (s || today()).slice(0, 4), b = balances(uid, +Y), hire = hireOf(uid);
   $('abBal').innerHTML = `<div class="ab-kpis">
     <div class="ab-kpi"><span>特休剩餘（${Y}）</span><b>${hire ? b.annual + ' h' : '—'}</b><span>${hire ? `核給 ${b.ent.hours} h` : '請先在下方設定到職日'}</span></div>
-    <div class="ab-kpi"><span>補休</span><b id="abCompBal">…</b><span>本期 24 日前休完</span></div>
+    <div class="ab-kpi"><span>補休</span><b id="abCompBal">…</b><span>本期內休完</span></div>
     <div class="ab-kpi"><span>病假已用</span><b>${b.used['病假（未住院）'] || 0} h</b><span>上限 240 h</span></div>
     <div class="ab-kpi"><span>事假已用</span><b>${Math.round(((b.used['事假'] || 0) + (b.used['家庭照顧假'] || 0)) * 10) / 10} h</b><span>上限 112 h</span></div></div>`;
   compAvail(uid, s ? s.slice(0, 10) : today()).then(v => { const el = $('abCompBal'); if (el) el.textContent = v + ' h'; });
@@ -151,14 +158,28 @@ async function submitLeave() {
   catch (err) { alert('儲存失敗：' + (err.message || err) + '\n（請確認資料庫規則已發佈）'); }
 }
 
+// 快速帶入：一天／上午／下午，依請假人辦公室的上班時間
+function setTimes(d1, d2, mode) {
+  const oh = A.OFFICE_HOURS[office($('abWho').value)] || A.OFFICE_HOURS.tf;
+  const s = mode === 'pm' ? A.LUNCH.e : oh.s, e = mode === 'am' ? A.LUNCH.s : oh.e;
+  $('abStart').value = `${d1}T${s}`; $('abEnd').value = `${d2 || d1}T${e}`; renderForm();
+}
+function quick(mode, d) { const d1 = d || ($('abStart').value || '').slice(0, 10) || A.addDays(today(), 1); setTimes(d1, mode === 'day' && ($('abEnd').value || '').slice(0, 10) > d1 ? $('abEnd').value.slice(0, 10) : d1, mode); }
+function isDefaultTimes() { const t = [($('abStart').value || '').slice(11), ($('abEnd').value || '').slice(11)]; return Object.values(A.OFFICE_HOURS).some(o => [o.s, A.LUNCH.e].includes(t[0]) && [o.e, A.LUNCH.s].includes(t[1])); }
+
 // ── 信件預覽 ──
+const splitMails = v => String(v || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(x => x.includes('@'));
+function mailDefaults() { return { to: A.MAIL.to.join(', '), cc: [...A.MAIL.cc, me.email, findUser(['翁婕芸', 'phyllis'])].filter(Boolean).join(', ') }; }
+function mailCfg() { const c = { ...mailDefaults(), ...(B.mail || {}) }; return { to: splitMails(c.to), cc: splitMails(c.cc) }; }
+function renderMailCfg() { const c = { ...mailDefaults(), ...(B.mail || {}) }; if (document.activeElement !== $('abMailTo')) $('abMailTo').value = c.to; if (document.activeElement !== $('abMailCc')) $('abMailCc').value = c.cc; }
+async function saveMailCfg() { try { await set(ref(db, 'attBeta/mail'), { to: $('abMailTo').value.trim(), cc: $('abMailCc').value.trim() }); alert('已儲存收件人'); } catch (e) { alert('儲存失敗：' + (e.message || e)); } }
 function mailOf(L, mode) {
   const who = uname(L.uid), days = L.hours >= 24 ? '【3 天以上】' : '', range = `${fmtDT(L.start)}–${fmtDT(L.end)}`;
-  const jason = me.email, phyllis = findUser(['翁婕芸', 'phyllis']), self = (users[L.uid] && users[L.uid].email) || '';
+  const jason = me.email, self = (users[L.uid] && users[L.uid].email) || '', M = mailCfg();
   if (mode === 'ask') return { to: [jason], cc: [], subject: `[待核准] ${who} ${L.type} ${range}（${L.hours} 小時）`, note: `請於 ${new Date(L.autoAt).toLocaleString('zh-TW', { hour12: false })} 前處理，逾時系統自動寄出並標示「主管未核」。` };
-  if (mode === 'return') return { to: [self, ...A.MAIL.to], cc: [...A.MAIL.cc, jason, phyllis], subject: `[退回協商] ${who} ${L.type} ${range}`, note: '主管退回協商，請與 Jason 討論調整日期後重新送出。' };
+  if (mode === 'return') return { to: [self, ...M.to], cc: M.cc, subject: `[退回協商] ${who} ${L.type} ${range}`, note: '主管退回協商，請與 Jason 討論調整日期後重新送出。' };
   const tag = L.st === 'auto' ? '【主管未核】' : '';
-  return { to: [self, ...A.MAIL.to], cc: [...A.MAIL.cc, jason, phyllis].filter(Boolean), subject: `[請假通知]${days}${tag} ${who} ${L.type} ${range}（${L.hours} 小時）`, note: '附件：個人年度假卡 Excel', attach: true };
+  return { to: [self, ...M.to], cc: M.cc, subject: `[請假通知]${days}${tag} ${who} ${L.type} ${range}（${L.hours} 小時）`, note: '附件：個人年度假卡 Excel', attach: true };
 }
 function showMail(L, mode) {
   const m = mailOf(L, mode);
@@ -234,20 +255,19 @@ async function loadOt() {
   try {
     const reps = await readReports(P.from, P.to), picks = (B.ot && B.ot[uid]) || {};
     const rows = A.otRows(reps, uid, P.from, P.to, isWorkdayFor, picks);
-    const used = P.custom ? 0 : leaves().filter(l => l.uid === uid && l.type === '補休' && A.COUNTED(l.st) && l.start.slice(0, 10) >= P.from && l.start.slice(0, 10) <= P.to).reduce((a, l) => a + l.hours, 0);
+    const used = leaves().filter(l => l.uid === uid && l.type === '補休' && A.COUNTED(l.st) && l.start.slice(0, 10) >= P.from && l.start.slice(0, 10) <= P.to).reduce((a, l) => a + l.hours, 0);
     const T = A.otTotals(rows, used), mt = A.monthTotals(rows);
     otView = { uid, P, rows, T, mt }; renderOt();
   } catch (e) { $('abOt').innerHTML = `<div class="ab-bad">讀取失敗：${esc(e.message || e)}</div>`; }
 }
 function renderOt() {
   const { uid, P, rows, T, mt } = otView, over = T.total > A.OT_CAP, mOver = Object.entries(mt).filter(([, v]) => v > A.OT_CAP);
-  $('abOt').innerHTML = `${P.custom ? '<div class="ab-warn">自訂區間僅供查詢；正式寄給 Joanne 的加班單一律用 25 日～隔月 24 日週期。補休轉加班費只在週期模式計算。</div>' : ''}
-  <div class="ab-kpis"><div class="ab-kpi"><span>${esc(P.label)} 加班</span><b style="${over ? 'color:#ff8a80' : ''}">${T.total} h</b><span>上限 ${A.OT_CAP} h${over ? '・已超過' : ''}</span></div>
+  $('abOt').innerHTML = `  <div class="ab-kpis"><div class="ab-kpi"><span>${esc(P.label)} 加班</span><b style="${over ? 'color:#ff8a80' : ''}">${T.total} h</b><span>上限 ${A.OT_CAP} h${over ? '・已超過' : ''}</span></div>
   <div class="ab-kpi"><span>加權時數</span><b>${T.weighted}</b><span>A×1.33＋B×1.66＋C×2</span></div><div class="ab-kpi"><span>台積電假日進場</span><b>${T.D} 次</b><span>${T.tsmcAmt.toLocaleString()} 元</span></div>
   <div class="ab-kpi"><span>補休（本期）</span><b>${T.comp.earned - T.comp.used >= 0 ? Math.round((T.comp.earned - T.comp.used) * 10) / 10 : 0} h</b><span>取得 ${T.comp.earned}・已休 ${T.comp.used}</span></div></div>
   ${mOver.length ? `<div class="ab-bad">日曆月超過 46 小時：${mOver.map(([m, v]) => `${m}：${v} h`).join('、')}</div>` : ''}
   ${T.unpicked ? `<div class="ab-warn">有 ${T.unpicked} 天尚未選擇「加班費／補休」（未選視為加班費）。正式版會在送出日報時詢問。</div>` : ''}
-  ${!P.custom && T.comp.convH ? `<div class="ab-warn">週期結束時未休補休 ${T.comp.convH} h 將轉為加班費（A ${T.comp.conv.A}・B ${T.comp.conv.B}・C ${T.comp.conv.C}），已計入加權時數。</div>` : ''}
+  ${T.comp.convH ? `<div class="ab-warn">期間結束時未休補休 ${T.comp.convH} h 將轉為加班費（A ${T.comp.conv.A}・B ${T.comp.conv.B}・C ${T.comp.conv.C}），已計入加權時數。</div>` : ''}
   <div style="overflow-x:auto"><table class="data-table ab-tbl"><thead><tr><th>日期</th><th>日報工時</th><th>時段</th><th>加班</th><th>A 前2h</th><th>B 第3h起</th><th>C 假日</th><th>台積進場</th><th>加班費／補休</th><th>提醒</th></tr></thead><tbody>
   ${rows.map(r => `<tr class="${r.dow === 6 ? 'sat' : r.dow === 0 ? 'sun' : ''}"><td>${fmtD(r.date).slice(5)}（${WK[r.dow]}）${r.workday ? '' : '<span class="ab-tag">假日</span>'}</td><td>${r.h}</td><td>${esc(r.times)}</td><td><b>${r.ot}</b></td><td>${r.A || ''}</td><td>${r.B || ''}</td><td>${r.C || ''}</td>
     <td>${r.workday ? '' : `<input type="checkbox" data-ab-tsmc="${r.date}" ${r.tsmc ? 'checked' : ''}>`}</td>
@@ -279,38 +299,75 @@ function hdr(ws, r, c1, c2, text, color = NAVY, size = 11) { ws.mergeCells(r, c1
 function row(ws, r, vals, opt = {}) { vals.forEach((v, i) => { const c = ws.getCell(r, i + 1); c.value = v; c.font = { name: FONT, size: 10, ...(opt.font || {}) }; c.border = BD; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; if (opt.fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: opt.fill } }; }); }
 async function download(wb, name) { const buf = await wb.xlsx.writeBuffer(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
+const PRINT = (ws, orientation, lastCol, lastRow, titleRows) => {
+  ws.pageSetup = { paperSize: 9, orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+    margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.3 }, printArea: `A1:${lastCol}${lastRow}`, printTitlesRow: titleRows };
+  ws.headerFooter = { oddFooter: '&C第 &P 頁，共 &N 頁' };
+};
+// 依欄寬估算列高（中文字約佔 2 個字元寬）
+const fitH = (texts, widths, base = 18) => { let n = 1; texts.forEach((t, i) => { const w = widths[i] || 10, len = [...String(t ?? '')].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 2 : 1), 0); n = Math.max(n, Math.ceil(len / Math.max(1, w - 1))); }); return Math.max(base, n * 15 + 4); };
+const fillC = (c, argb) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } }; };
+const labelC = c => { c.font = { name: FONT, size: 10, bold: true, color: { argb: 'FFFFFFFF' } }; fillC(c, MID); c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BD; };
+const valC = (c, v, align = 'center') => { c.value = v; c.font = { name: FONT, size: 10 }; c.alignment = { horizontal: align, vertical: 'middle', wrapText: true }; c.border = BD; };
+
 async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value) {
-  await loadExcelJS(); const wb = new window.ExcelJS.Workbook(), nm = uname(uid), ws = wb.addWorksheet(nm.slice(0, 30));
+  await loadExcelJS(); const wb = new window.ExcelJS.Workbook(), nm = uname(uid), ws = wb.addWorksheet(nm.slice(0, 30), { views: [{ showGridLines: false }] });
   const { b, ls, rows } = cardData(uid, Y);
-  ws.columns = [5, 11, 16, 22, 8, 26, 12, 10, 14].map(w => ({ width: w }));
-  hdr(ws, 1, 1, 9, `竑瑞科技股份有限公司　員工請假卡　${Y} 年度　（測試版）`, NAVY, 14); ws.getRow(1).height = 28;
-  row(ws, 3, ['姓名', '', nm, '辦公室', officeName(uid), '到職日', fmtD(hireOf(uid)), '特休核給', `${b.ent.hours} h`]);
-  [1, 4, 6, 8].forEach(c => { const x = ws.getCell(3, c); x.font = { name: FONT, bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MID } }; }); ws.mergeCells(3, 1, 3, 2); ws.getCell(3, 9).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YEL } };
-  ws.mergeCells(4, 1, 4, 9); ws.getCell(4, 1).value = `特休試算：${b.ent.why}（以人資核定為準）`; ws.getCell(4, 1).font = { name: FONT, size: 9, color: { argb: 'FF595959' } };
-  hdr(ws, 6, 1, 9, '請假紀錄'); row(ws, 7, ['No.', '申請日期', '假別', '期間', '時數', '事由', '代理人', '類型', '狀態'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID });
-  let r = 8; ls.forEach((l, i) => { row(ws, r++, [i + 1, A.dstr(new Date(l.createdAt)).replace(/-/g, '/'), l.type, `${fmtDT(l.start)}–${fmtDT(l.end)}`, l.hours, l.reason, l.agent ? uname(l.agent) : '', A.KIND_LABEL[l.kind], A.STATUS_LABEL[l.st]]); });
-  if (!ls.length) { row(ws, r++, ['', '', '（本年度無請假紀錄）', '', '', '', '', '', '']); }
-  r++; hdr(ws, r++, 1, 9, '假別統計（已取消、退回協商不計）'); row(ws, r++, ['假別', '', '', '額度(h)', '已用(h)', '剩餘(h)', '說明', '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID });
-  rows.forEach(x => { row(ws, r, [x.t, '', '', x.q ?? '—', x.used, x.left ?? '—', x.note, '', ''], x.left != null && x.left < 0 ? { fill: 'FFF4CCCC' } : {}); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9); if (/待核對|待公告/.test(x.note)) ws.getCell(r, 7).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YEL } }; r++; });
-  ws.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  const W = [5, 11, 14, 22, 7, 22, 10, 9, 16]; ws.columns = W.map(w => ({ width: w }));
+  hdr(ws, 1, 1, 9, `竑瑞科技股份有限公司　員工請假卡　${Y} 年度`, NAVY, 14); ws.getRow(1).height = 30;
+  // 基本資料：兩列
+  [['姓名', nm, '辦公室', officeName(uid), '到職日', fmtD(hireOf(uid))], ['特休年度', '1/1～12/31', '特休核給', hireOf(uid) ? `${b.ent.hours} 小時` : '—', '特休剩餘', hireOf(uid) ? `${Math.round((b.ent.hours - (b.used['特休'] || 0)) * 10) / 10} 小時` : '—']].forEach((vals, i) => {
+    const r = 3 + i; const cols = [[1, 2], [3, 3], [4, 4], [5, 6], [7, 7], [8, 9]];
+    cols.forEach(([a, z], j) => { if (a !== z) ws.mergeCells(r, a, r, z); const c = ws.getCell(r, a); if (j % 2 === 0) { c.value = vals[j]; labelC(c); } else valC(c, vals[j]); for (let k = a; k <= z; k++) ws.getCell(r, k).border = BD; });
+    ws.getRow(r).height = 20;
+  });
+  fillC(ws.getCell(4, 5), YEL);
+  ws.mergeCells(5, 1, 5, 9); const n5 = ws.getCell(5, 1); n5.value = `特休試算：${b.ent.why}（以人資核定為準）`; n5.font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; n5.alignment = { vertical: 'middle', wrapText: true };
+  hdr(ws, 7, 1, 9, '請假紀錄'); ws.getRow(7).height = 20;
+  row(ws, 8, ['No.', '申請日期', '假別', '期間', '時數', '事由', '代理人', '類型', '狀態'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.getRow(8).height = 20;
+  let r = 9; const recs = ls.length ? ls : [];
+  recs.forEach((l, i) => { const v = [i + 1, A.dstr(new Date(l.createdAt)).replace(/-/g, '/'), l.type, `${fmtDT(l.start)}～${fmtDT(l.end)}`, l.hours, l.reason, l.agent ? uname(l.agent) : '', A.KIND_LABEL[l.kind], A.STATUS_LABEL[l.st]];
+    row(ws, r, v); ws.getCell(r, 6).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; ws.getRow(r).height = fitH(v, W); r++; });
+  for (let k = recs.length; k < 12; k++) { row(ws, r, ['', '', '', '', '', '', '', '', '']); ws.getRow(r).height = 20; r++; }
+  r++; hdr(ws, r, 1, 9, '假別統計（本年度各假別的額度、已用與剩餘時數；已取消、退回協商不計）'); ws.getRow(r++).height = 20;
+  row(ws, r, ['假別', '', '', '額度（小時）', '已用', '剩餘', '說明', '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9); ws.getRow(r++).height = 20;
+  rows.forEach(x => { row(ws, r, [x.t, '', '', x.q ?? '—', x.used, x.left ?? '—', x.note, '', ''], x.left != null && x.left < 0 ? { fill: 'FFF4CCCC' } : {}); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9);
+    const nc = ws.getCell(r, 7); nc.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; if (/待核對|待公告/.test(x.note)) fillC(nc, YEL); ws.getRow(r).height = fitH([x.note], [W[6] + W[7] + W[8]]); r++; });
+  r++; ws.mergeCells(r, 1, r, 9); const nt = ws.getCell(r, 1);
+  nt.value = '說明：請假以小時計，依南北上班時間扣除午休 12:00–13:00。特休採曆年制，年度終結未休時數依勞基法施行細則第 24 條之 1 折發工資。補休須於當期（25 日至隔月 24 日）休畢，未休依原加班費率轉為加班費。';
+  nt.font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; nt.alignment = { vertical: 'top', wrapText: true }; ws.getRow(r).height = 32;
+  PRINT(ws, 'portrait', 'I', r, '8:8');
   await download(wb, `${Y}_請假卡_${nm}.xlsx`);
 }
 async function exportOt() {
   if (!otView) return alert('請先選擇人員與期間');
-  await loadExcelJS(); const { uid, P, rows, T } = otView, nm = uname(uid), wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet('加班單');
-  ws.columns = [10, 6, 22, 8, 8, 8, 8, 10, 11, 16].map(w => ({ width: w }));
-  hdr(ws, 1, 1, 10, `竑瑞科技　售後服務部　加班單　${P.label}${P.custom ? '（自訂區間）' : ''}`, NAVY, 14); ws.getRow(1).height = 28;
-  row(ws, 3, ['姓名', nm, '辦公室', officeName(uid), '週期', P.label, '', '時薪（人資填）', '', '']); ws.mergeCells(3, 6, 3, 7); ws.mergeCells(3, 9, 3, 10);
-  [1, 3, 5, 8].forEach(c => { const x = ws.getCell(3, c); x.font = { name: FONT, bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: MID } }; }); ws.getCell(3, 9).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YEL } };
-  row(ws, 5, ['日期', '星期', '日報時段', '加班(h)', 'A 平日前2h', 'B 平日第3h起', 'C 假日', 'D 台積進場', '加班費／補休', '備註'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: NAVY });
+  await loadExcelJS(); const { uid, P, rows, T } = otView, nm = uname(uid), wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet('加班單', { views: [{ showGridLines: false }] });
+  const W = [12, 6, 26, 9, 10, 11, 9, 10, 13, 16]; ws.columns = W.map(w => ({ width: w }));
+  hdr(ws, 1, 1, 10, '竑瑞科技　售後服務部　加班單', NAVY, 14); ws.getRow(1).height = 30;
+  const info = [[1, 1, '姓名'], [2, 3, nm], [4, 4, '辦公室'], [5, 5, officeName(uid)], [6, 6, '期間'], [7, 8, P.label], [9, 9, '時薪（人資填）'], [10, 10, '']];
+  info.forEach(([a, z, v], j) => { if (a !== z) ws.mergeCells(3, a, 3, z); const c = ws.getCell(3, a); if (j % 2 === 0) { c.value = v; labelC(c); } else valC(c, v); for (let k = a; k <= z; k++) ws.getCell(3, k).border = BD; });
+  fillC(ws.getCell(3, 10), YEL); ws.getRow(3).height = 22;
+  row(ws, 5, ['日期', '星期', '日報時段', '加班\n(小時)', 'A 平日\n前2小時', 'B 平日\n第3小時起', 'C 假日', 'D 台積\n假日進場', '加班費／補休', '備註'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: NAVY }); ws.getRow(5).height = 32;
   let r = 6;
-  rows.forEach(x => { const pay = x.pick !== 'comp'; row(ws, r, [fmtD(x.date), WK[x.dow], x.times, x.ot, pay ? x.A || '' : '', pay ? x.B || '' : '', pay ? x.C || '' : '', x.D || '', x.tsmc ? '加班費（2000）' : x.pick === 'comp' ? '補休' : x.pick === 'pay' ? '加班費' : '未選（視為加班費）', x.sunday ? '週日例假出勤' : ''], x.dow === 6 ? { fill: 'FFDDEBF7' } : x.dow === 0 ? { fill: 'FFFCE4E4' } : {}); r++; });
-  if (!P.custom && T.comp.convH) { row(ws, r++, ['', '', '未休補休轉加班費', T.comp.convH, T.comp.conv.A || '', T.comp.conv.B || '', T.comp.conv.C || '', '', '週期結束轉入', ''], { fill: YEL }); }
-  const t = r; row(ws, t, ['合計', '', '', T.total, T.A, T.B, T.C, T.D, '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(t, 1, t, 3);
-  r = t + 2; const sum = [['本期加班總時數', T.total + ' h' + (T.total > A.OT_CAP ? '（超過 46 小時上限）' : '')], ['加權時數＝A×1.33＋B×1.66＋C×2', T.weighted], ['台積假日進場', `${T.D} 次 × 2000 ＝ ${T.tsmcAmt}`], ['★ 加班費合計＝加權時數×時薪＋台積進場', null], ['補休（取得／已休）', `${T.comp.earned} / ${T.comp.used} h`]];
-  sum.forEach(([k, v], i) => { ws.mergeCells(r, 1, r, 4); ws.mergeCells(r, 5, r, 7); const a = ws.getCell(r, 1), c = ws.getCell(r, 5); a.value = k; a.font = { name: FONT, size: 10, bold: i === 3 }; a.border = BD; c.border = BD; c.alignment = { horizontal: 'center' }; c.font = { name: FONT, size: 10, bold: i === 3 };
-    c.value = i === 3 ? { formula: `IF(I3="","（待人資填入時薪）",ROUND(${T.weighted}*I3+${T.tsmcAmt},0))` } : v; if (i === 3) { c.numFmt = '#,##0'; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } }; } r++; });
-  ws.getCell(r + 1, 1).value = '費率依公司決議：平日前 2 小時 1.33、第 3 小時起 1.66、假日 2 倍；台積電假日進場當日 2000 元不論時數。工時來自日報，單日超過 6 小時扣 1 小時午休。'; ws.getCell(r + 1, 1).font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; ws.mergeCells(r + 1, 1, r + 1, 10);
-  ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
-  await download(wb, `${P.custom ? P.from.replace(/-/g, '') + '-' + P.to.replace(/-/g, '') : P.key.replace('-', '')}_加班單_${nm}.xlsx`);
+  rows.forEach(x => { const pay = x.pick !== 'comp'; const v = [fmtD(x.date), WK[x.dow], x.times, x.ot, pay ? x.A || '' : '', pay ? x.B || '' : '', pay ? x.C || '' : '', x.D || '', x.tsmc ? '加班費（2000）' : x.pick === 'comp' ? '補休' : '加班費', x.sunday ? '週日例假出勤' : ''];
+    row(ws, r, v, x.dow === 6 ? { fill: 'FFDDEBF7' } : x.dow === 0 ? { fill: 'FFFCE4E4' } : {}); ws.getRow(r).height = fitH(v, W); r++; });
+  if (T.comp.convH) { row(ws, r, ['', '', '未休補休轉加班費', T.comp.convH, T.comp.conv.A || '', T.comp.conv.B || '', T.comp.conv.C || '', '', '期間結束轉入', ''], { fill: YEL }); ws.getRow(r++).height = 20; }
+  if (!rows.length) { row(ws, r, ['', '', '本期無加班', '', '', '', '', '', '', '']); ws.getRow(r++).height = 20; }
+  const t = r; row(ws, t, ['合計', '', '', T.total, T.A, T.B, T.C, T.D, '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(t, 1, t, 3); ws.getRow(t).height = 22;
+  r = t + 2;
+  const sum = [['本期加班總時數', `${T.total} 小時${T.total > A.OT_CAP ? '（超過 46 小時上限）' : ''}`], ['加權時數＝A×1.33＋B×1.66＋C×2', T.weighted], ['台積電假日進場', `${T.D} 次＝${T.tsmcAmt.toLocaleString()} 元`], ['★ 加班費合計＝加權時數 × 時薪＋台積電假日進場', null], ['補休（取得／已休）', `${T.comp.earned}／${T.comp.used} 小時`]];
+  const sStart = r;
+  sum.forEach(([k, v], i) => { ws.mergeCells(r, 1, r, 4); ws.mergeCells(r, 5, r, 6); const a = ws.getCell(r, 1), c = ws.getCell(r, 5);
+    a.value = k; a.font = { name: FONT, size: 10, bold: i === 3 }; a.alignment = { vertical: 'middle' }; for (let k2 = 1; k2 <= 6; k2++) ws.getCell(r, k2).border = BD;
+    c.font = { name: FONT, size: 10, bold: i === 3 }; c.alignment = { horizontal: 'center', vertical: 'middle' };
+    c.value = i === 3 ? { formula: `IF(J3="","（待人資填入時薪）",ROUND(${T.weighted}*J3+${T.tsmcAmt},0))` } : v; if (i === 3) { c.numFmt = '#,##0'; fillC(c, 'FFE2EFDA'); }
+    ws.getRow(r).height = 20; r++; });
+  // 簽名欄
+  [['申請人', 7, 8], ['主管', 9, 9], ['人資', 10, 10]].forEach(([k, a, z]) => { if (a !== z) { ws.mergeCells(sStart, a, sStart, z); ws.mergeCells(sStart + 1, a, sStart + 4, z); } else ws.mergeCells(sStart + 1, a, sStart + 4, a);
+    const c = ws.getCell(sStart, a); c.value = k; labelC(c); for (let rr = sStart; rr <= sStart + 4; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD; });
+  r++; ws.mergeCells(r, 1, r, 10); const nt = ws.getCell(r, 1);
+  nt.value = '費率：平日前 2 小時 1.33、第 3 小時起 1.66、假日 2 倍；台積電假日進場當日 2,000 元不論時數，不得選補休。工時依日報，單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分為加班。';
+  nt.font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; nt.alignment = { vertical: 'top', wrapText: true }; ws.getRow(r).height = 30;
+  PRINT(ws, 'landscape', 'J', r, '5:5');
+  await download(wb, `${P.from.replace(/-/g, '')}-${P.to.replace(/-/g, '')}_加班單_${nm}.xlsx`);
 }
