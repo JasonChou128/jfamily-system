@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.1';
+import * as A from './att-core.js?v=2.10.2';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -333,6 +333,10 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   row(ws, r, ['假別', '', '', '額度（小時）', '已用', '剩餘', '說明', '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9); ws.getRow(r++).height = 20;
   rows.forEach(x => { row(ws, r, [x.t, '', '', x.q ?? '—', x.used, x.left ?? '—', x.note, '', ''], x.left != null && x.left < 0 ? { fill: 'FFF4CCCC' } : {}); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9);
     const nc = ws.getCell(r, 7); nc.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; if (/待核對|待公告/.test(x.note)) fillC(nc, YEL); ws.getRow(r).height = fitH([x.note], [W[6] + W[7] + W[8]]); r++; });
+  // 簽核欄
+  r++; [['申請人', 1, 3], ['代理人', 4, 5], ['主管', 6, 7], ['管理部', 8, 9]].forEach(([k, a, z]) => { ws.mergeCells(r, a, r, z); ws.mergeCells(r + 1, a, r + 3, z);
+    const c = ws.getCell(r, a); c.value = k; labelC(c); for (let rr = r; rr <= r + 3; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD; });
+  ws.getRow(r).height = 20; [1, 2, 3].forEach(i => { ws.getRow(r + i).height = 20; }); r += 4;
   r++; ws.mergeCells(r, 1, r, 9); const nt = ws.getCell(r, 1);
   nt.value = '說明：請假以小時計，依南北上班時間扣除午休 12:00–13:00。特休採曆年制，年度終結未休時數依勞基法施行細則第 24 條之 1 折發工資。補休須於當期（25 日至隔月 24 日）休畢，未休依原加班費率轉為加班費。';
   nt.font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; nt.alignment = { vertical: 'top', wrapText: true }; ws.getRow(r).height = 32;
@@ -363,7 +367,7 @@ async function exportOt() {
     c.value = i === 3 ? { formula: `IF(J3="","（待人資填入時薪）",ROUND(${T.weighted}*J3+${T.tsmcAmt},0))` } : v; if (i === 3) { c.numFmt = '#,##0'; fillC(c, 'FFE2EFDA'); }
     ws.getRow(r).height = 20; r++; });
   // 簽名欄
-  [['申請人', 7, 8], ['主管', 9, 9], ['人資', 10, 10]].forEach(([k, a, z]) => { if (a !== z) { ws.mergeCells(sStart, a, sStart, z); ws.mergeCells(sStart + 1, a, sStart + 4, z); } else ws.mergeCells(sStart + 1, a, sStart + 4, a);
+  [['申請人', 7, 8], ['主管', 9, 9], ['管理部', 10, 10]].forEach(([k, a, z]) => { if (a !== z) { ws.mergeCells(sStart, a, sStart, z); ws.mergeCells(sStart + 1, a, sStart + 4, z); } else ws.mergeCells(sStart + 1, a, sStart + 4, a);
     const c = ws.getCell(sStart, a); c.value = k; labelC(c); for (let rr = sStart; rr <= sStart + 4; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD; });
   r++; ws.mergeCells(r, 1, r, 10); const nt = ws.getCell(r, 1);
   nt.value = '費率：平日前 2 小時 1.33、第 3 小時起 1.66、假日 2 倍；台積電假日進場當日 2,000 元不論時數，不得選補休。工時依日報，單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分為加班。';
