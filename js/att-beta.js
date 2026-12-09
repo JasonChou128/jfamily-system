@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.6';
+import * as A from './att-core.js?v=2.10.7';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -352,7 +352,7 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   const { b, ls } = cardData(uid, Y), hire = hireOf(uid), roc = Y - 1911, sg = signOf(uid);
   const recs = ls.filter(l => A.COUNTED(l.st));
   // 欄：1-9 假別勾選、10 自/至、11 月、12 日、13 時、14 時數、15 事由、16 請假人、17 代理人、18-26 時數計、27 部門主管、28 管理部、29 總經理
-  const W = [4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 6.5, 6.5, 22, 9, 9, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 5, 9, 8, 10];
+  const W = [4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 6.5, 6.5, 20, 9, 9, 5.5, 5.5, 5.5, 5.5, 5, 5, 5, 5, 5.5, 9, 8, 10];
   ws.columns = W.map(w => ({ width: w }));
   const F = (sz = 10, bold = false, color) => ({ name: FONT, size: sz, bold, ...(color ? { color: { argb: color } } : {}) });
   const cell = (r, c, v, o = {}) => { const x = ws.getCell(r, c); x.value = v; x.font = F(o.sz || 10, o.bold, o.color); x.alignment = { horizontal: o.h || 'center', vertical: 'middle', wrapText: true }; if (o.border !== false) x.border = BD; if (o.fill) fillC(x, o.fill); return x; };
@@ -402,7 +402,17 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   // 合計
   box(r, 1, r, 17, `本年度合計（小時）　已取消、退回協商之假單不列入`, { sz: 9, bold: true, fill: 'FFD9E1F2' });
   CARD_TYPES.forEach((t, i) => { const c = ws.getCell(r, 18 + i); const L1 = ws.getColumn(18 + i).letter; c.value = { formula: `SUM(${L1}10:${L1}${r - 1})` }; c.font = F(9, true); c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BD; fillC(c, 'FFD9E1F2'); });
-  box(r, 27, r, 29, '', { fill: 'FFD9E1F2' }); ws.getRow(r).height = 20; r += 2;
+  box(r, 27, r, 29, '', { fill: 'FFD9E1F2' }); ws.getRow(r).height = 20; r++;
+  // 各假別額度與剩餘（小時；8 小時＝1 天）
+  const u = b.used, cb = await compAvail(uid, today());
+  const quota = { '事': 112, '病': 240, '特': hire ? b.ent.hours : null, '補': null, '婚': 112 };
+  const left = { '事': 112 - (u['事假'] || 0) - (u['家庭照顧假'] || 0), '病': 240 - (u['病假（未住院）'] || 0), '特': hire ? Math.round((b.ent.hours - (u['特休'] || 0)) * 10) / 10 : null, '補': cb, '婚': 112 - (u['婚假'] || 0) };
+  box(r, 1, r, 17, '年度額度（小時）', { sz: 9, bold: true, fill: 'FFD9E1F2' });
+  CARD_TYPES.forEach((t, i) => cell(r, 18 + i, quota[t] ?? '—', { sz: 9 })); box(r, 27, r + 1, 29, '病假額度為未住院 240 小時；事假含家庭照顧假；補休為本期（25 日至隔月 24 日）餘額', { sz: 8, h: 'left' });
+  ws.getRow(r).height = 22; r++;
+  box(r, 1, r, 17, '剩餘（小時；8 小時＝1 天）', { sz: 9, bold: true, fill: 'FFE2EFDA' });
+  CARD_TYPES.forEach((t, i) => { const v = left[t]; const x = cell(r, 18 + i, v ?? '—', { sz: 9, bold: v != null, fill: v != null && v < 0 ? 'FFC00000' : 'FFE2EFDA' }); if (v != null && v < 0) x.font = F(9, true, 'FFFFFFFF'); });
+  ws.getRow(r).height = 22; r += 2;
   // 流程與注意事項（依 2026-12 決議更正）
   cell(r++, 1, '流程與注意事項：', { bold: true, border: false, h: 'left' }); ws.mergeCells(r - 1, 1, r - 1, 29);
   ['1. 請假流程：於 J Family 系統填寫假單。事前請假經部門主管核准後通知管理部；當天臨時請假與補假單送出即通知。部門主管 48 小時內未處理，系統自動通知。',

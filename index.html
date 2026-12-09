@@ -641,7 +641,7 @@ function onLoginSuccess(user) {
   startSurvey(user);   // v2.8：員工滿意度問卷（總覽提醒、主管管理）
   startReview(user);   // v2.9：個人績效評估（考績）
   // v2.10 測試版：差勤（請假＋加班），只有主管看得到；動態載入避免快取舊檔時整頁失效
-  if (isBoss(user)) import('./js/att-beta.js?v=2.10.6').then(m => m.startAttBeta(user)).catch(e => console.warn('差勤測試版載入失敗', e));
+  if (isBoss(user)) import('./js/att-beta.js?v=2.10.7').then(m => m.startAttBeta(user)).catch(e => console.warn('差勤測試版載入失敗', e));
 }
 
 function startClock() {
