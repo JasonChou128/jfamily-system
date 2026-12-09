@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.2';
+import * as A from './att-core.js?v=2.10.3';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -18,6 +18,7 @@ let started = false, otView = null;
 const members = () => Object.entries(users).filter(([, u]) => u && (u.role === 'admin' || u.role === 'eng')).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || '', 'zh-Hant'));
 const uname = uid => (users[uid] && (users[uid].name || users[uid].email)) || '（未知）';
 const office = uid => (users[uid] && users[uid].office) === 'tn' ? 'tn' : 'tf';
+const cn = uid => (users[uid] && (users[uid].cname || users[uid].name || users[uid].email)) || '（未知）'; // 正式文件用中文姓名
 const officeName = uid => office(uid) === 'tn' ? '南部' : '北部';
 const guessHire = uid => { const n = ((users[uid] && users[uid].name) || '').toLowerCase(), e = ((users[uid] && users[uid].email) || '').toLowerCase(); const g = HIRE_GUESS.find(([zh, en]) => n.includes(zh.toLowerCase()) || n.includes(en) || e.startsWith(en)); return g ? g[2] : ''; };
 const hireOf = uid => (B.staff[uid] && B.staff[uid].hire) || '';
@@ -174,7 +175,7 @@ function mailCfg() { const c = { ...mailDefaults(), ...(B.mail || {}) }; return 
 function renderMailCfg() { const c = { ...mailDefaults(), ...(B.mail || {}) }; if (document.activeElement !== $('abMailTo')) $('abMailTo').value = c.to; if (document.activeElement !== $('abMailCc')) $('abMailCc').value = c.cc; }
 async function saveMailCfg() { try { await set(ref(db, 'attBeta/mail'), { to: $('abMailTo').value.trim(), cc: $('abMailCc').value.trim() }); alert('已儲存收件人'); } catch (e) { alert('儲存失敗：' + (e.message || e)); } }
 function mailOf(L, mode) {
-  const who = uname(L.uid), days = L.hours >= 24 ? '【3 天以上】' : '', range = `${fmtDT(L.start)}–${fmtDT(L.end)}`;
+  const who = cn(L.uid), days = L.hours >= 24 ? '【3 天以上】' : '', range = `${fmtDT(L.start)}–${fmtDT(L.end)}`;
   const jason = me.email, self = (users[L.uid] && users[L.uid].email) || '', M = mailCfg();
   if (mode === 'ask') return { to: [jason], cc: [], subject: `[待核准] ${who} ${L.type} ${range}（${L.hours} 小時）`, note: `請於 ${new Date(L.autoAt).toLocaleString('zh-TW', { hour12: false })} 前處理，逾時系統自動寄出並標示「主管未核」。` };
   if (mode === 'return') return { to: [self, ...M.to], cc: M.cc, subject: `[退回協商] ${who} ${L.type} ${range}`, note: '主管退回協商，請與 Jason 討論調整日期後重新送出。' };
@@ -187,10 +188,10 @@ function showMail(L, mode) {
 <b>副本：</b>${esc(m.cc.filter(Boolean).join('、') || '（無）')}
 <b>主旨：</b>${esc(m.subject)}
 
-${esc(uname(L.uid))} 申請${esc(L.type)}
+${esc(cn(L.uid))} 申請${esc(L.type)}
 期間：${esc(fmtDT(L.start))} ～ ${esc(fmtDT(L.end))}，共 ${L.hours} 小時
 類型：${A.KIND_LABEL[L.kind]}
-代理人：${esc(L.agent ? uname(L.agent) : '（無）')}
+代理人：${esc(L.agent ? cn(L.agent) : '（無）')}
 事由：${esc(L.reason)}
 ${esc(m.note || '')}</div>${m.attach ? `<div class="ab-row" style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="abMailCard">下載附件預覽（個人假卡）</button></div>` : ''}`;
   if (m.attach) $('abMailCard').onclick = () => exportCard(L.uid, +L.start.slice(0, 4)).catch(e => alert(e.message || e));
@@ -311,9 +312,9 @@ const labelC = c => { c.font = { name: FONT, size: 10, bold: true, color: { argb
 const valC = (c, v, align = 'center') => { c.value = v; c.font = { name: FONT, size: 10 }; c.alignment = { horizontal: align, vertical: 'middle', wrapText: true }; c.border = BD; };
 
 async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value) {
-  await loadExcelJS(); const wb = new window.ExcelJS.Workbook(), nm = uname(uid), ws = wb.addWorksheet(nm.slice(0, 30), { views: [{ showGridLines: false }] });
+  await loadExcelJS(); const wb = new window.ExcelJS.Workbook(), nm = cn(uid), ws = wb.addWorksheet(nm.slice(0, 30), { views: [{ showGridLines: false }] });
   const { b, ls, rows } = cardData(uid, Y);
-  const W = [5, 11, 14, 22, 7, 22, 10, 9, 16]; ws.columns = W.map(w => ({ width: w }));
+  const W = [5, 11, 14, 22, 7, 21, 11, 9, 18]; ws.columns = W.map(w => ({ width: w }));
   hdr(ws, 1, 1, 9, `竑瑞科技股份有限公司　員工請假卡　${Y} 年度`, NAVY, 14); ws.getRow(1).height = 30;
   // 基本資料：兩列
   [['姓名', nm, '辦公室', officeName(uid), '到職日', fmtD(hireOf(uid))], ['特休年度', '1/1～12/31', '特休核給', hireOf(uid) ? `${b.ent.hours} 小時` : '—', '特休剩餘', hireOf(uid) ? `${Math.round((b.ent.hours - (b.used['特休'] || 0)) * 10) / 10} 小時` : '—']].forEach((vals, i) => {
@@ -326,7 +327,7 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   hdr(ws, 7, 1, 9, '請假紀錄'); ws.getRow(7).height = 20;
   row(ws, 8, ['No.', '申請日期', '假別', '期間', '時數', '事由', '代理人', '類型', '狀態'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.getRow(8).height = 20;
   let r = 9; const recs = ls.length ? ls : [];
-  recs.forEach((l, i) => { const v = [i + 1, A.dstr(new Date(l.createdAt)).replace(/-/g, '/'), l.type, `${fmtDT(l.start)}～${fmtDT(l.end)}`, l.hours, l.reason, l.agent ? uname(l.agent) : '', A.KIND_LABEL[l.kind], A.STATUS_LABEL[l.st]];
+  recs.forEach((l, i) => { const v = [i + 1, A.dstr(new Date(l.createdAt)).replace(/-/g, '/'), l.type, `${fmtDT(l.start)}～${fmtDT(l.end)}`, l.hours, l.reason, l.agent ? cn(l.agent) : '', A.KIND_LABEL[l.kind], A.STATUS_LABEL[l.st]];
     row(ws, r, v); ws.getCell(r, 6).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; ws.getRow(r).height = fitH(v, W); r++; });
   for (let k = recs.length; k < 12; k++) { row(ws, r, ['', '', '', '', '', '', '', '', '']); ws.getRow(r).height = 20; r++; }
   r++; hdr(ws, r, 1, 9, '假別統計（本年度各假別的額度、已用與剩餘時數；已取消、退回協商不計）'); ws.getRow(r++).height = 20;
@@ -334,7 +335,7 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   rows.forEach(x => { row(ws, r, [x.t, '', '', x.q ?? '—', x.used, x.left ?? '—', x.note, '', ''], x.left != null && x.left < 0 ? { fill: 'FFF4CCCC' } : {}); ws.mergeCells(r, 1, r, 3); ws.mergeCells(r, 7, r, 9);
     const nc = ws.getCell(r, 7); nc.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }; if (/待核對|待公告/.test(x.note)) fillC(nc, YEL); ws.getRow(r).height = fitH([x.note], [W[6] + W[7] + W[8]]); r++; });
   // 簽核欄
-  r++; [['申請人', 1, 3], ['代理人', 4, 5], ['主管', 6, 7], ['管理部', 8, 9]].forEach(([k, a, z]) => { ws.mergeCells(r, a, r, z); ws.mergeCells(r + 1, a, r + 3, z);
+  r++; [['申請人', 1, 3], ['代理人', 4, 4], ['主管', 5, 6], ['管理部', 7, 8], ['總經理', 9, 9]].forEach(([k, a, z]) => { ws.mergeCells(r, a, r, z); ws.mergeCells(r + 1, a, r + 3, z);
     const c = ws.getCell(r, a); c.value = k; labelC(c); for (let rr = r; rr <= r + 3; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD; });
   ws.getRow(r).height = 20; [1, 2, 3].forEach(i => { ws.getRow(r + i).height = 20; }); r += 4;
   r++; ws.mergeCells(r, 1, r, 9); const nt = ws.getCell(r, 1);
@@ -345,7 +346,7 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
 }
 async function exportOt() {
   if (!otView) return alert('請先選擇人員與期間');
-  await loadExcelJS(); const { uid, P, rows, T } = otView, nm = uname(uid), wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet('加班單', { views: [{ showGridLines: false }] });
+  await loadExcelJS(); const { uid, P, rows, T } = otView, nm = cn(uid), wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet('加班單', { views: [{ showGridLines: false }] });
   const W = [12, 6, 26, 9, 10, 11, 9, 10, 13, 16]; ws.columns = W.map(w => ({ width: w }));
   hdr(ws, 1, 1, 10, '竑瑞科技　售後服務部　加班單', NAVY, 14); ws.getRow(1).height = 30;
   const info = [[1, 1, '姓名'], [2, 3, nm], [4, 4, '辦公室'], [5, 5, officeName(uid)], [6, 6, '期間'], [7, 8, P.label], [9, 9, '時薪（人資填）'], [10, 10, '']];
