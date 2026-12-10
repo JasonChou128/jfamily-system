@@ -70,9 +70,9 @@
     <div class="nav-tab active" data-tab="dashboard" onclick="switchTab('dashboard',this)">📊 總覽</div>
     <div class="nav-tab" data-tab="report" onclick="switchTab('report',this)">📝 工作日報</div>
     <div class="nav-tab" data-tab="track" onclick="switchTab('track',this)">📌 待追蹤</div>
+    <div class="nav-tab" data-tab="fuel" onclick="switchTab('fuel',this)">⛽ 油資／支出</div>
     <div class="nav-tab" data-tab="tickets" onclick="switchTab('tickets',this)">🎫 FMX Issue Ticket</div>
     <div class="nav-tab" data-tab="ebo" onclick="switchTab('ebo',this)">🤖 EBO</div>
-    <div class="nav-tab" data-tab="fuel" onclick="switchTab('fuel',this)">⛽ 油資／支出</div>
     <div class="nav-tab" data-tab="review" onclick="switchTab('review',this)" style="display:none">📋 考績及問卷</div>
     <div class="nav-tab jf-hidden" onclick="switchTab('attendance',this)">🕐 出勤打卡</div>
     <div class="nav-tab" data-tab="inventory" onclick="switchTab('inventory',this)">📦 物料管理</div>
@@ -640,8 +640,8 @@ function onLoginSuccess(user) {
   startEbo(user);
   startSurvey(user);   // v2.8：員工滿意度問卷（總覽提醒、主管管理）
   startReview(user);   // v2.9：個人績效評估（考績）
-  // v2.10 測試版：差勤（請假＋加班），只有主管看得到；動態載入避免快取舊檔時整頁失效
-  if (isBoss(user)) import('./js/att-beta.js?v=2.10.9').then(m => m.startAttBeta(user)).catch(e => console.warn('差勤測試版載入失敗', e));
+  // v2.10 測試版：差勤（請假＋加班）；v2.11 開放工程師（等級 1）試用；動態載入避免快取舊檔時整頁失效
+  if (isBoss(user) || tierOf(user) === 1) import('./js/att-beta.js?v=2.11.0').then(m => m.startAttBeta(user)).catch(e => console.warn('差勤測試版載入失敗', e));
 }
 
 function startClock() {

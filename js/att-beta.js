@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.9';
+import * as A from './att-core.js?v=2.11.0';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -23,7 +23,10 @@ const office = uid => (users[uid] && users[uid].office) === 'tn' ? 'tn' : 'tf';
 const cn = uid => (users[uid] && (users[uid].cname || users[uid].name || users[uid].email)) || '（未知）'; // 正式文件用中文姓名
 // 簽核欄預填：申請人＝本人中文姓名；工程師（等級 1）的主管＝主管（等級 4）中文姓名；助理與主管本人不預填主管
 const tierNum = uid => { const u = users[uid] || {}, t = Number(u.tier); return t >= 1 && t <= 4 ? t : (u.role === 'admin' ? 4 : 1); };
-const signOf = uid => ({ '申請人': cn(uid), '主管': tierNum(uid) === 1 ? cn(me.uid) : '' });
+const bossUid = () => (Object.keys(users).find(k => (users[k].role === 'admin' || users[k].role === 'eng') && tierNum(k) === 4)) || me.uid;
+const bossEmail = () => (users[bossUid()] && users[bossUid()].email) || '';
+const amBoss = () => tierNum(me.uid) === 4;
+const signOf = uid => ({ '申請人': cn(uid), '主管': tierNum(uid) === 1 ? cn(bossUid()) : '' });
 const officeName = uid => office(uid) === 'tn' ? '南部' : '北部';
 const guessHire = uid => { const n = ((users[uid] && users[uid].name) || '').toLowerCase(), e = ((users[uid] && users[uid].email) || '').toLowerCase(); const g = HIRE_GUESS.find(([zh, en]) => n.includes(zh.toLowerCase()) || n.includes(en) || e.startsWith(en)); return g ? g[2] : ''; };
 const hireOf = uid => (B.staff[uid] && B.staff[uid].hire) || '';
@@ -35,8 +38,10 @@ const findUser = keys => { const e = Object.entries(users).find(([, u]) => keys.
 
 export function startAttBeta(user) {
   me = user;
+  if (!(Number(user.tier) === 4 || (user.role === 'admin' && !user.tier))) view = { mode: 'eng', uid: user.uid, real: true };
   if (started) return; started = true;
   injectUi();
+  if (view.real) { $('abNote').innerHTML = '🧪 <b>差勤測試版（試用中）</b>：歡迎試填請假單、選擇加班費／補休、匯出自己的假卡。目前是測試資料，<b>不會寄信</b>，也不會影響正式請假與薪資；有問題請直接告訴 Jason。'; setView('eng'); }
   onValue(ref(db, 'users'), s => { users = s.val() || {}; renderAll(); });
   Promise.all(['holidays', 'workdays', 'closures'].map(k => get(ref(db, k)).then(s => { cal[k] = s.val() || {}; }).catch(() => {}))).then(renderAll);
   onValue(ref(db, 'attBeta'), s => { B = { staff: {}, leaves: {}, ot: {}, ...(s.val() || {}) }; renderAll(); if (otView) loadOt(); },
@@ -55,13 +60,14 @@ function injectUi() {
   const tab = document.createElement('div');
   tab.className = 'nav-tab'; tab.dataset.tab = 'attbeta'; tab.textContent = '🧪 差勤（測試版）';
   tab.onclick = () => window.switchTab('attbeta', tab);
-  const admin = document.getElementById('adminTab'); admin.parentNode.insertBefore(tab, admin);
+  const admin = document.getElementById('adminTab'), fuel = document.querySelector('.nav-tab[data-tab="fuel"]');
+  if (fuel) fuel.after(tab); else admin.parentNode.insertBefore(tab, admin);
   const p = document.createElement('div'); p.className = 'panel'; p.id = 'panel-attbeta';
   admin.closest('body').querySelector('#panel-admin').parentNode.appendChild(p);
   p.innerHTML = `
-  <div class="ab-note">🧪 <b>差勤測試版</b>：只有您看得到。資料存在獨立的測試區（attBeta），不影響正式資料；<b>不會實際寄信</b>，送出後會顯示信件預覽。加班直接讀取正式日報（只讀不改）。</div>
+  <div class="ab-note" id="abNote">🧪 <b>差勤測試版</b>：只有您看得到。資料存在獨立的測試區（attBeta），不影響正式資料；<b>不會實際寄信</b>，送出後會顯示信件預覽。加班直接讀取正式日報（只讀不改）。</div>
   <div class="ab-bad" id="abErr" hidden></div>
-  <div class="card" style="padding:12px 16px"><div class="ab-row"><b>檢視角度</b><button class="btn btn-primary btn-sm" data-ab-view="boss">主管</button><button class="btn btn-ghost btn-sm" data-ab-view="eng">工程師</button>
+  <div class="card" id="abViewBar" style="padding:12px 16px"><div class="ab-row"><b>檢視角度</b><button class="btn btn-primary btn-sm" data-ab-view="boss">主管</button><button class="btn btn-ghost btn-sm" data-ab-view="eng">工程師</button>
     <span id="abSimBox" hidden class="ab-row"><span class="dr-hint">模擬同仁</span><select class="dr-in" id="abSim" style="width:auto"></select></span></div>
     <div class="dr-hint" id="abViewHint" style="margin-top:6px">主管視角：可代任何同仁填單、核准、管理設定。</div></div>
   <div class="card"><div class="card-title"><span>📝 請假單</span><span class="dr-hint" data-ab-boss>主管視角可代任何同仁填寫</span></div>
@@ -114,11 +120,12 @@ function fillSelect(id, withMe) {
   el.value = cur && [...el.options].some(o => o.value === cur) ? cur : (withMe ? me.uid : el.options[0]?.value || '');
 }
 function setView(mode) {
-  view.mode = mode; if (mode === 'eng') view.uid = $('abSim').value;
+  view.mode = mode; if (mode === 'eng' && !view.real) view.uid = $('abSim').value;
   document.querySelectorAll('[data-ab-view]').forEach(b => b.className = 'btn btn-sm ' + (b.dataset.abView === mode ? 'btn-primary' : 'btn-ghost'));
   $('abSimBox').hidden = mode !== 'eng';
   document.querySelectorAll('[data-ab-boss]').forEach(el => el.hidden = mode === 'eng');
   ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { const g = $(id).closest('.form-group'); g.hidden = mode === 'eng'; if (isEng()) $(id).value = view.uid; });
+  $('abViewBar').hidden = !!view.real;
   $('abViewHint').textContent = isEng() ? `工程師視角：以「${uname(view.uid)}」的身分操作，只看得到自己的假單、假卡與加班；沒有核准與設定功能。（資料仍存在測試區）` : '主管視角：可代任何同仁填單、核准、管理設定。';
   $('abListTitle').textContent = isEng() ? '📄 我的假單' : '✅ 假單與核准';
   const d1 = ($('abStart').value || '').slice(0, 10); if (d1 && isDefaultTimes()) setTimes(d1, ($('abEnd').value || '').slice(0, 10), 'day');
@@ -130,6 +137,9 @@ function renderAll() {
   { const el = $('abSim'), cur = el.value; el.innerHTML = members().filter(([uid]) => tierNum(uid) === 1).map(([uid, u]) => `<option value="${uid}">${esc(u.name || u.email)}</option>`).join(''); if (cur) el.value = cur; }
   if (isEng()) ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = view.uid; });
   renderForm(); renderList(); renderCard(); renderStaff(); renderMailCfg();
+  if (isEng() && !otView && $('abOtWho').value) loadOt();
+  { const t = [($('abStart').value || '').slice(11), ($('abEnd').value || '').slice(11)], oh = A.OFFICE_HOURS[office($('abWho').value)];
+    if (oh && Object.values(A.OFFICE_HOURS).some(o => o.s === t[0] && o.e === t[1]) && (t[0] !== oh.s || t[1] !== oh.e)) setTimes($('abStart').value.slice(0, 10), $('abEnd').value.slice(0, 10), 'day'); }
 }
 
 // ── 餘額 ──
@@ -198,13 +208,13 @@ function isDefaultTimes() { const t = [($('abStart').value || '').slice(11), ($(
 
 // ── 信件預覽 ──
 const splitMails = v => String(v || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(x => x.includes('@'));
-function mailDefaults() { return { to: A.MAIL.to.join(', '), cc: [...A.MAIL.cc, me.email, findUser(['翁婕芸', 'phyllis'])].filter(Boolean).join(', ') }; }
+function mailDefaults() { return { to: A.MAIL.to.join(', '), cc: [...A.MAIL.cc, bossEmail(), findUser(['翁婕芸', 'phyllis'])].filter(Boolean).join(', ') }; }
 function mailCfg() { const c = { ...mailDefaults(), ...(B.mail || {}) }; return { to: splitMails(c.to), cc: splitMails(c.cc) }; }
 function renderMailCfg() { const c = { ...mailDefaults(), ...(B.mail || {}) }; if (document.activeElement !== $('abMailTo')) $('abMailTo').value = c.to; if (document.activeElement !== $('abMailCc')) $('abMailCc').value = c.cc; }
 async function saveMailCfg() { try { await set(ref(db, 'attBeta/mail'), { to: $('abMailTo').value.trim(), cc: $('abMailCc').value.trim() }); alert('已儲存收件人'); } catch (e) { alert('儲存失敗：' + (e.message || e)); } }
 function mailOf(L, mode) {
   const who = cn(L.uid), days = L.hours >= 24 ? '【3 天以上】' : '', range = `${fmtDT(L.start)}–${fmtDT(L.end)}`;
-  const jason = me.email, self = (users[L.uid] && users[L.uid].email) || '', M = mailCfg();
+  const jason = bossEmail(), self = (users[L.uid] && users[L.uid].email) || '', M = mailCfg();
   if (mode === 'ask') return { to: [jason], cc: [], subject: `[待核准] ${who} ${L.type} ${range}（${L.hours} 小時）`, note: `請於 ${new Date(L.autoAt).toLocaleString('zh-TW', { hour12: false })} 前處理，逾時系統自動寄出並標示「主管未核」。` };
   if (mode === 'return') return { to: [self, ...M.to], cc: M.cc, subject: `[退回協商] ${who} ${L.type} ${range}`, note: '主管退回協商，請與 Jason 討論調整日期後重新送出。' };
   const tag = L.st === 'auto' ? '【主管未核】' : '';
