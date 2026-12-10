@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.8';
+import * as A from './att-core.js?v=2.10.9';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -16,7 +16,8 @@ let me = null, users = {}, cal = { holidays: {}, workdays: {}, closures: {} }, B
 let started = false, otView = null, view = { mode: 'boss', uid: '' }; // 檢視角度：主管／工程師（模擬）
 const isEng = () => view.mode === 'eng' && !!view.uid;
 
-const members = () => Object.entries(users).filter(([, u]) => u && (u.role === 'admin' || u.role === 'eng')).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || '', 'zh-Hant'));
+// 差勤名單：工程師與主管；助理（等級 2、3）暫不使用差勤系統
+const members = () => Object.entries(users).filter(([uid, u]) => u && (u.role === 'admin' || u.role === 'eng') && ![2, 3].includes(tierNum(uid))).sort((a, b) => (a[1].name || '').localeCompare(b[1].name || '', 'zh-Hant'));
 const uname = uid => (users[uid] && (users[uid].name || users[uid].email)) || '（未知）';
 const office = uid => (users[uid] && users[uid].office) === 'tn' ? 'tn' : 'tf';
 const cn = uid => (users[uid] && (users[uid].cname || users[uid].name || users[uid].email)) || '（未知）'; // 正式文件用中文姓名
