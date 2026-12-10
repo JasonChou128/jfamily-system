@@ -2,7 +2,7 @@
 // 資料放在 attBeta/，不影響正式資料；測試版不實際寄信，只顯示信件預覽
 import { db, today } from './config.js';
 import { ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.10.7';
+import * as A from './att-core.js?v=2.10.8';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -74,7 +74,7 @@ function injectUi() {
     <div id="abConflict"></div>
     <div class="ab-row" style="justify-content:space-between"><span class="dr-hint" id="abFlow"></span><button class="btn btn-primary" id="abSubmit">送出假單</button></div></div>
   <div class="card"><div class="card-title"><span id="abListTitle">✅ 假單與核准</span><span class="ab-row"><select class="dr-in" id="abListYear" style="width:auto"></select><select class="dr-in" id="abListFilter" style="width:auto"><option value="">全部</option><option value="pending">待核准</option></select></span></div><div id="abList"></div></div>
-  <div class="card"><div class="card-title"><span>🗂 個人年度假卡</span><button class="btn btn-primary btn-sm" id="abCardXlsx">匯出 Excel</button></div>
+  <div class="card"><div class="card-title"><span>🗂 個人年度假卡</span><span class="ab-row"><button class="btn btn-ghost btn-sm" id="abCardAll" data-ab-boss>全部同仁匯出</button><button class="btn btn-primary btn-sm" id="abCardXlsx">匯出 Excel</button></span></div>
     <div class="dr-grid"><div class="form-group"><label>人員</label><select class="dr-in" id="abCardWho"></select></div><div class="form-group"><label>年度</label><select class="dr-in" id="abCardYear"></select></div></div><div id="abCard"></div></div>
   <div class="card"><div class="card-title"><span>⏱ 加班（依日報自動計算）</span><button class="btn btn-primary btn-sm" id="abOtXlsx">匯出加班單 Excel</button></div>
     <div class="dr-grid"><div class="form-group"><label>人員</label><select class="dr-in" id="abOtWho"></select></div><div class="form-group"><label>期間</label><select class="dr-in" id="abOtMode"><option value="cycle">依週期（25 日～隔月 24 日）</option><option value="range">自訂日期區間</option></select></div>
@@ -95,6 +95,7 @@ function injectUi() {
   ['abListYear', 'abListFilter'].forEach(id => $(id).onchange = renderList);
   ['abCardWho', 'abCardYear'].forEach(id => $(id).onchange = renderCard);
   $('abCardXlsx').onclick = () => exportCard().catch(e => alert('匯出失敗：' + (e.message || e)));
+  $('abCardAll').onclick = () => exportAllCards().catch(e => alert('匯出失敗：' + (e.message || e)));
   ['abOtWho', 'abOtCyc', 'abOtFrom', 'abOtTo'].forEach(id => $(id).onchange = loadOt);
   $('abOtMode').onchange = () => { const r = $('abOtMode').value === 'range'; $('abOtCycBox').hidden = r; $('abOtFromBox').hidden = !r; $('abOtToBox').hidden = !r; loadOt(); };
   $('abOtXlsx').onclick = () => exportOt().catch(e => alert('匯出失敗：' + (e.message || e)));
@@ -348,7 +349,19 @@ async function compConvOfCycle(uid, key) {
   return A.compSettle(rows, used).convH;
 }
 async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value, L = null) {
-  await loadExcelJS(); const wb = new window.ExcelJS.Workbook(), nm = cn(uid), ws = wb.addWorksheet(nm.slice(0, 30), { views: [{ showGridLines: false }] });
+  await loadExcelJS(); const wb = new window.ExcelJS.Workbook();
+  await buildCardSheet(wb, uid, Y, L);
+  await download(wb, `${Y}_請假卡_${cn(uid)}.xlsx`);
+}
+// 全部同仁假卡匯整成一個檔案（每人一個工作表）
+async function exportAllCards(Y = +$('abCardYear').value) {
+  await loadExcelJS(); const wb = new window.ExcelJS.Workbook();
+  const order = members().map(([uid]) => uid).sort((a, b) => (hireOf(a) || '9').localeCompare(hireOf(b) || '9'));
+  for (const uid of order) await buildCardSheet(wb, uid, Y, null);
+  await download(wb, `${Y}_員工請假卡_全體.xlsx`);
+}
+async function buildCardSheet(wb, uid, Y, L) {
+  const nm = cn(uid), ws = wb.addWorksheet(nm.slice(0, 30), { views: [{ showGridLines: false }] });
   const { b, ls } = cardData(uid, Y), hire = hireOf(uid), roc = Y - 1911, sg = signOf(uid);
   const recs = ls.filter(l => A.COUNTED(l.st));
   // 欄：1-9 假別勾選、10 自/至、11 月、12 日、13 時、14 時數、15 事由、16 請假人、17 代理人、18-26 時數計、27 部門主管、28 管理部、29 總經理
@@ -404,7 +417,7 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   CARD_TYPES.forEach((t, i) => { const c = ws.getCell(r, 18 + i); const L1 = ws.getColumn(18 + i).letter; c.value = { formula: `SUM(${L1}10:${L1}${r - 1})` }; c.font = F(9, true); c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = BD; fillC(c, 'FFD9E1F2'); });
   box(r, 27, r, 29, '', { fill: 'FFD9E1F2' }); ws.getRow(r).height = 20; r++;
   // 各假別額度與剩餘（小時；8 小時＝1 天）
-  const u = b.used, cb = await compAvail(uid, today());
+  const u = b.used, cb = String(Y) === today().slice(0, 4) ? await compAvail(uid, today()) : null;
   const quota = { '事': 112, '病': 240, '特': hire ? b.ent.hours : null, '補': null, '婚': 112 };
   const left = { '事': 112 - (u['事假'] || 0) - (u['家庭照顧假'] || 0), '病': 240 - (u['病假（未住院）'] || 0), '特': hire ? Math.round((b.ent.hours - (u['特休'] || 0)) * 10) / 10 : null, '補': cb, '婚': 112 - (u['婚假'] || 0) };
   box(r, 1, r, 17, '年度額度（小時）', { sz: 9, bold: true, fill: 'FFD9E1F2' });
@@ -425,7 +438,6 @@ async function exportCard(uid = $('abCardWho').value, Y = +$('abCardYear').value
   ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: slots <= 12 ? 1 : 0, horizontalCentered: true,
     margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.25 }, printArea: `A1:AC${r - 1}`, printTitlesRow: '8:9' };
   ws.headerFooter = { oddFooter: '&C第 &P 頁，共 &N 頁' };
-  await download(wb, `${Y}_請假卡_${nm}.xlsx`);
 }
 async function exportOt() {
   if (!otView) return alert('請先選擇人員與期間');
