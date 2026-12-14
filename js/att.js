@@ -91,7 +91,7 @@ function injectUi() {
     <div class="form-group" id="abOtCycBox"><label>週期</label><select class="dr-in" id="abOtCyc"></select></div><div class="form-group" id="abOtFromBox" hidden><label>起始日</label><input class="dr-in" type="date" id="abOtFrom"></div><div class="form-group" id="abOtToBox" hidden><label>結束日</label><input class="dr-in" type="date" id="abOtTo"></div></div>
     <div id="abOt"><p class="dr-hint">讀取中…</p></div></div>
   ${boss ? `<div class="card"><div class="card-title"><span>📋 加班週期確認（寄給管理部）</span><span class="ab-row"><select class="dr-in" id="abCycKey" style="width:auto"></select><button class="btn btn-primary btn-sm" id="abCycSend">寄出本期加班單</button></span></div>
-    <p class="dr-hint" style="margin-bottom:8px">每期 24 日結束後，25 日會寄提醒給您；27 日 08:00 系統自動把本期加班單寄給管理部（未確認者標示「主管未核」）。也可以確認後提前寄出。12 月期另附年度特休結算。</p><div id="abCyc"></div></div>
+    <p class="dr-hint" style="margin-bottom:8px">每期 24 日結束後，25 日會寄提醒給您；27 日 08:00 系統自動把本期加班單寄給管理部（未確認者在信中標示「主管未確認」）。本期結束後才能確認；也可以全部確認後提前寄出。12 月期另附年度特休結算。</p><div id="abCyc"></div></div>
   <div class="card"><div class="card-title"><span>📧 請假通知收件人</span><button class="btn btn-primary btn-sm" id="abMailSave">儲存收件人</button></div>
     <div class="form-group"><label>收件人（請假者本人會自動加入；多位以逗號分隔）</label><input class="dr-in" id="abMailTo"></div>
     <div class="form-group"><label>副本</label><input class="dr-in" id="abMailCc"></div>
@@ -298,15 +298,16 @@ async function setPick(uid, date, v) { try { await set(ref(db, `att/ot/${uid}/${
 // ── 主管：加班週期確認 ──
 async function renderCycles() {
   if (!boss || !$('abCyc')) return;
-  const key = $('abCycKey').value, P = A.cycleByKey(key), cy = (B.cycles || {})[key] || {}, X = ctx();
+  const key = $('abCycKey').value, P = A.cycleByKey(key), cy = (B.cycles || {})[key] || {}, X = ctx(), ended = today() > P.to;
   const rows = [];
   for (const [uid] of members()) { const v = await X.otView(uid, P); rows.push({ uid, v, c: cy[uid] || {} }); }
   $('abCyc').innerHTML = `${cy._sent ? `<div class="dr-hint" style="margin-bottom:6px">本期已於 ${new Date(cy._sent).toLocaleString('zh-TW', { hour12: false })} 寄出給管理部。</div>` : cy._queued ? '<div class="dr-hint">已排入寄送，幾分鐘內寄出。</div>' : ''}
   <div style="overflow-x:auto"><table class="data-table ab-tbl"><thead><tr><th>姓名</th><th>加班(h)</th><th>加權時數</th><th>台積進場</th><th>補休轉加班費</th><th>未選</th><th>46h</th><th>確認</th></tr></thead><tbody>
   ${rows.map(({ uid, v, c }) => `<tr><td>${esc(uname(uid))}</td><td>${v.T.total}</td><td>${v.T.weighted}</td><td>${v.T.D || ''}</td><td>${v.T.comp.convH || ''}</td><td>${v.T.unpicked ? `<span class="ab-tag y">${v.T.unpicked} 天</span>` : ''}</td>
     <td>${v.T.total > A.OT_CAP || Object.values(v.mt).some(x => x > A.OT_CAP) ? '<span class="ab-tag r">超過</span>' : ''}</td>
-    <td>${c.confirmedAt ? `<span class="ab-tag g">已確認</span>` : `<button class="btn btn-ghost btn-sm" data-ab-conf="${uid}">確認</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+    <td>${c.confirmedAt ? `<span class="ab-tag g">已確認</span>${cy._sent ? '' : ` <button class="btn btn-ghost btn-sm" data-ab-unconf="${uid}">取消確認</button>`}` : ended ? `<button class="btn btn-ghost btn-sm" data-ab-conf="${uid}">確認</button>` : `<span class="dr-hint">${fmtD(P.to).slice(5)} 後可確認</span>`}</td></tr>`).join('')}</tbody></table></div>`;
   $('abCyc').querySelectorAll('[data-ab-conf]').forEach(b => b.onclick = async () => { await set(ref(db, `att/cycles/${key}/${b.dataset.abConf}/confirmedAt`), Date.now()); });
+  $('abCyc').querySelectorAll('[data-ab-unconf]').forEach(b => b.onclick = async () => { if (!confirm(`取消 ${uname(b.dataset.abUnconf)} 本期的確認？`)) return; await set(ref(db, `att/cycles/${key}/${b.dataset.abUnconf}/confirmedAt`), null); });
 }
 async function sendCycle() {
   const key = $('abCycKey').value, P = A.cycleByKey(key);
