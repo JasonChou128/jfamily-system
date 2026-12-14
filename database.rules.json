@@ -356,7 +356,7 @@
       },
       "pending": {
         "$id": {
-          ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || (root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || (auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && !newData.exists())))"
+          ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && !newData.exists())))"
         }
       }
     }
