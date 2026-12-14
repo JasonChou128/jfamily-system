@@ -5,8 +5,8 @@
 // 請假自 2027/1/1 起、加班自 2026/12/25 起；差勤年度為前一年 12/25 至當年 12/24（2027 為 1/1～12/24）
 import { db, today } from './config.js';
 import { ref, get, set, push, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.12.2';
-import * as XL from './att-xlsx.js?v=2.12.2';
+import * as A from './att-core.js?v=2.12.3';
+import * as XL from './att-xlsx.js?v=2.12.3';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);

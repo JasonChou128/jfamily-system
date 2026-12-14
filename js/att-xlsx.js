@@ -1,6 +1,6 @@
 // J Family v2.12 — 差勤 Excel（請假卡、加班單、年度結算）與共用計算環境
 // 網頁（js/att.js）與 24 小時 PC（att-xlsx.mjs，內容相同）共用；不依賴瀏覽器或 Firebase
-import * as A from './att-core.js?v=2.12.2';
+import * as A from './att-core.js?v=2.12.3';
 const fmtD = s => s ? s.slice(0, 10).replace(/-/g, '/') : '';
 const fmtDT = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` : '';
 const WK = '日一二三四五六';
@@ -137,11 +137,11 @@ export async function buildCardSheet(wb, X, uid, Y, L) {
   const quota = { '事': 112, '病': 240, '特': hire ? b.ent.hours : null, '補': null, '婚': 112 };
   const left = { '事': 112 - (u['事假'] || 0) - (u['家庭照顧假'] || 0), '病': 240 - (u['病假（未住院）'] || 0), '特': hire ? Math.round((b.ent.hours - (u['特休'] || 0)) * 10) / 10 : null, '補': cb, '婚': 112 - (u['婚假'] || 0) };
   box(r, 1, r, 17, '年度額度（小時）', { sz: 9, bold: true, fill: 'FFD9E1F2' });
-  CARD_TYPES.forEach((t, i) => cell(r, 18 + i, quota[t] ?? '—', { sz: 9 })); box(r, 27, r + 1, 29, '病假額度為未住院 240 小時；事假含家庭照顧假；補休為本期（25 日至隔月 24 日）餘額', { sz: 8, h: 'left' });
-  ws.getRow(r).height = 22; r++;
+  CARD_TYPES.forEach((t, i) => cell(r, 18 + i, quota[t] ?? '—', { sz: 9 })); box(r, 27, r + 1, 29, '病假：未住院 240 小時\n事假：含家庭照顧假\n補休：本期（25 日至隔月 24 日）餘額', { sz: 8, h: 'left' });
+  ws.getRow(r).height = 26; r++;
   box(r, 1, r, 17, '剩餘（小時；8 小時＝1 天）', { sz: 9, bold: true, fill: 'FFE2EFDA' });
   CARD_TYPES.forEach((t, i) => { const v = left[t]; const x = cell(r, 18 + i, v ?? '—', { sz: 9, bold: v != null, fill: v != null && v < 0 ? 'FFC00000' : 'FFE2EFDA' }); if (v != null && v < 0) x.font = F(9, true, 'FFFFFFFF'); });
-  ws.getRow(r).height = 22; r += 2;
+  ws.getRow(r).height = 26; r += 2;
   // 流程與注意事項（依 2026-12 決議更正）
   cell(r++, 1, '流程與注意事項：', { bold: true, border: false, h: 'left' }); ws.mergeCells(r - 1, 1, r - 1, 29);
   ['1. 請假流程：於 J Family 系統填寫假單。事前請假經部門主管核准後通知管理部；當天臨時請假與補假單送出即通知。部門主管 48 小時內未處理，系統自動通知。',
@@ -150,7 +150,10 @@ export async function buildCardSheet(wb, X, uid, Y, L) {
    '4. 差勤年度為前一年 12 月 25 日至當年 12 月 24 日（2027 年為 1 月 1 日至 12 月 24 日），與加班週期一致。特休依勞動基準法第 38 條按到職日比例給假；年度終結未休時數，依同法施行細則第 24 條之 1 折發工資，於 1 月 5 日發給。',
    '5. 補休須於當期（每月 25 日至隔月 24 日）內休畢，不得跨期；當期未休時數依原加班費率轉為加班費（勞動基準法第 32 條之 1）。台積電假日進場不得選擇補休。',
    '6. 其他法定假別依勞工請假規則、性別平等工作法等現行規定辦理，法規修正時依生效日更新。「其他」欄註記：家照＝家庭照顧假、生理＝生理假、產檢＝產檢假、陪產＝陪產檢及陪產假、公傷＝公傷病假。']
-    .forEach(t => { ws.mergeCells(r, 1, r, 29); cell(r, 1, t, { sz: 9, border: false, h: 'left' }); ws.getRow(r).height = 16; r++; });
+    .forEach(t => { ws.mergeCells(r, 1, r, 29); const x = cell(r, 1, t, { sz: 9, border: false, h: 'left' }); x.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+      // 合併儲存格 Excel 不會自動調整列高，依字數估算行數（全形字算 2，保守取欄寬總和的 60%，避免 Excel 字型較寬時被截掉）
+      const cap = Math.floor(W.slice(0, 29).reduce((a, b) => a + b, 0) * 0.6), len = [...t].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 2 : 1), 0);
+      ws.getRow(r).height = Math.ceil(len / cap) * 14 + 4; r++; });
   ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: slots <= 12 ? 1 : 0, horizontalCentered: true,
     margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.25 }, printArea: `A1:AC${r - 1}`, printTitlesRow: '8:9' };
   ws.headerFooter = { oddFooter: '&C第 &P 頁，共 &N 頁' };
