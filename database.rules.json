@@ -323,6 +323,42 @@
           ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && $uid === auth.uid)"
         }
       }
+    },
+    "att": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')",
+      "staff": {
+        ".read": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || (auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1'))"
+      },
+      "mail": {
+        ".read": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || (auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1'))"
+      },
+      "leaves": {
+        "$uid": {
+          ".read": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && $uid === auth.uid)",
+          "$id": {
+            ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && $uid === auth.uid && newData.child('uid').val() === auth.uid && ((!data.exists() && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'sent')) || (data.exists() && data.child('status').val() !== 'cancelled' && newData.child('status').val() === 'cancelled')))"
+          }
+        }
+      },
+      "ot": {
+        "$uid": {
+          ".read": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && $uid === auth.uid)",
+          "$date": {
+            ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && $uid === auth.uid && !data.exists() && newData.exists())"
+          }
+        }
+      },
+      "outbox": {
+        "$id": {
+          ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || ((auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && !data.exists() && newData.child('by').val() === auth.uid && newData.child('uid').val() === auth.uid)"
+        }
+      },
+      "pending": {
+        "$id": {
+          ".write": "(auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin' && (!root.child('users').child(auth.uid).child('tier').exists() || (root.child('users').child(auth.uid).child('tier').val() === 4 || root.child('users').child(auth.uid).child('tier').val() === '4')) || (auth != null && root.child('users').child(auth.uid).child('role').val() === 'eng' && (!root.child('users').child(auth.uid).child('tier').exists() || root.child('users').child(auth.uid).child('tier').val() === 1 || root.child('users').child(auth.uid).child('tier').val() === '1')) && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && !newData.exists())))"
+        }
+      }
     }
   }
 }

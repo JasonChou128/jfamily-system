@@ -1,4 +1,4 @@
-// J Family v2.10 測試版 — 差勤計算核心（純函式，無 Firebase 依賴；網頁與日後 24 小時 PC 共用）
+// J Family v2.12 — 差勤計算核心（純函式，無 Firebase 依賴；網頁與日後 24 小時 PC 共用）
 // 規則來源：2026-12 Jason 與人資會議決議＋勞基法第 24、32、32-1、38 條、施行細則第 24-1 條
 export const pad = n => String(n).padStart(2, '0');
 export const dstr = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -26,12 +26,13 @@ export const QUOTA_NOTE = {
 const addYM = (s0, y, m) => { const [Y, M, D] = s0.split('-').map(Number); const mm = M - 1 + m; const yy = Y + y + Math.floor(mm / 12); const m2 = ((mm % 12) + 12) % 12 + 1; const last = new Date(yy, m2, 0).getDate(); return `${yy}-${pad(m2)}-${pad(Math.min(D, last))}`; };
 const tierDays = yrs => yrs < 2 ? 7 : yrs < 3 ? 10 : yrs < 5 ? 14 : yrs < 10 ? 15 : Math.min(30, 15 + (yrs - 9));
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
-export function entitle(hire, Y) {
+// 依期間 [from, to]（含）按年資比例試算特休；skipSixBefore：滿半年日早於此日則不再給（避免過渡年重複）
+export function entitleRange(hire, from, to, skipSixBefore = '') {
   if (!hire) return { days: 0, hours: 0, why: '未設定到職日' };
-  const D0 = `${Y}-01-01`, D1n = `${Y + 1}-01-01`, N = daysBetween(D0, D1n);
+  const D0 = from, D1n = addDays(to, 1), N = daysBetween(D0, D1n);
   let tot = 0; const parts = [];
   const six = addYM(hire, 0, 6);
-  if (six >= D0 && six < D1n) { tot += 3; parts.push(`${six.slice(5).replace('-', '/')} 滿半年 3 天`); }
+  if (six >= D0 && six < D1n && !(skipSixBefore && six < skipSixBefore)) { tot += 3; parts.push(`${six.slice(5).replace('-', '/')} 滿半年 3 天`); }
   const pts = [D0];
   for (let n = 1; n < 45; n++) { const a = addYM(hire, n, 0); if (a > D0 && a < D1n) pts.push(a); }
   pts.push(D1n);
@@ -43,6 +44,23 @@ export function entitle(hire, Y) {
     parts.push(span === N ? `${tierDays(yrs)} 天` : `${tierDays(yrs)} 天×${span}/${N}`);
   }
   return { days: Math.round(tot * 100) / 100, hours: r1(tot * 8), why: parts.join('＋') || '未滿半年' };
+}
+// 曆年（1/1–12/31）
+export const entitle = (hire, Y) => entitleRange(hire, `${Y}-01-01`, `${Y}-12-31`);
+
+// ── 差勤年度（2026-12 決議，方案 B）──
+// 加班自 2026/12/25 起算（第一期 12/25～1/24）；請假自 2027/1/1 起計入。
+// 差勤年度＝前一年 12/25～當年 12/24，與加班週期一致；過渡年 2027 為 1/1～12/24，特休給足 2027 曆年額度（不少於法定）。
+export const OT_START = '2026-12-25', LEAVE_START = '2027-01-01', FIRST_YEAR = 2027;
+export function attYear(Y) {
+  if (Y <= FIRST_YEAR) return { Y, from: LEAVE_START, to: `${FIRST_YEAR}-12-24`, label: `${FIRST_YEAR}/01/01～${FIRST_YEAR}/12/24` };
+  return { Y, from: `${Y - 1}-12-25`, to: `${Y}-12-24`, label: `${Y - 1}/12/25～${Y}/12/24` };
+}
+export const attYearOf = date => { const y = +date.slice(0, 4); return date.slice(5) >= '12-25' ? y + 1 : y; };
+// 差勤年度的特休額度
+export function entitleYear(hire, Y) {
+  if (Y <= FIRST_YEAR) return entitle(hire, FIRST_YEAR);                     // 過渡年：給足曆年額度
+  const P = attYear(Y); return entitleRange(hire, P.from, P.to, Y === FIRST_YEAR + 1 ? `${FIRST_YEAR + 1}-01-01` : '');
 }
 
 // ── 請假時數：依辦公室上班時間、扣午休、只算工作日 ──
@@ -127,3 +145,26 @@ export function otTotals(rows, used = 0) {
 }
 // 每個日曆月的加班時數（46 小時檢查）
 export function monthTotals(rows) { const m = {}; rows.forEach(r => { const k = r.date.slice(0, 7); m[k] = r1((m[k] || 0) + r.ot); }); return m; }
+
+// ── 請假通知信（網頁預覽與 24 小時 PC 寄信共用）──
+// mode：ask 待核准（只寄主管）、send 通知（本人＋收件人，副本）、auto 主管未核自動寄出、return 退回協商、cancel 取消
+// info：{ who, selfEmail, agentName, to:[], cc:[], bossEmail, autoAtText }
+const fmtDTm = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` : '';
+export function composeMail(L, mode, info) {
+  const range = `${fmtDTm(L.start)}–${fmtDTm(L.end)}`, three = L.hours >= 24 ? '【3 天以上】' : '';
+  const uniq = a => [...new Set(a.filter(Boolean))];
+  const body = [`${info.who} 申請${L.type}`, `期間：${fmtDTm(L.start)} ～ ${fmtDTm(L.end)}，共 ${L.hours} 小時`, `類型：${KIND_LABEL[L.kind] || ''}`, `代理人：${info.agentName || '（無）'}`, `事由：${L.reason || ''}`];
+  const full = uniq([info.selfEmail, ...info.to]), cc = uniq(info.cc).filter(x => !full.includes(x));
+  if (mode === 'ask') return { to: uniq([info.bossEmail]), cc: [], subject: `[待核准] ${info.who} ${L.type} ${range}（${L.hours} 小時）`,
+    text: [...body, '', `請到 J Family「差勤」頁籤核准或退回協商。${info.autoAtText ? `若於 ${info.autoAtText} 前未處理，系統將自動寄出並標示「主管未核」。` : ''}`].join('\n') };
+  if (mode === 'return') return { to: full, cc, subject: `[退回協商] ${info.who} ${L.type} ${range}`, text: [...body, '', '主管退回協商，請與主管討論調整後重新送出。'].join('\n') };
+  if (mode === 'cancel') return { to: full, cc, subject: `[取消請假] ${info.who} ${L.type} ${range}`, text: [...body, '', '此假單已取消，請以此通知為準。'].join('\n') };
+  const tag = mode === 'auto' ? '【主管未核】' : '';
+  return { to: full, cc, subject: `[請假通知]${three}${tag} ${info.who} ${L.type} ${range}（${L.hours} 小時）`, text: [...body, '', '附件：個人年度假卡（Excel）', '本信由 J Family 差勤系統自動寄出。'].join('\n') };
+}
+// 整天假才同步到舊「休假登記」（leave 節點，供日報、週報、每日彙整判斷休假）；半天假不同步，當天仍需填日報
+export function mirrorOf(L, id, isWorkdayFn, by) {
+  let full = 0; for (let d = L.start.slice(0, 10); d <= L.end.slice(0, 10); d = addDays(d, 1)) if (isWorkdayFn(d)) full += 8;
+  if (!full || L.hours < full) return null;
+  return { uid: L.uid, from: L.start.slice(0, 10), to: L.end.slice(0, 10), note: L.type, by: by || L.uid, at: new Date().toISOString(), att: id };
+}

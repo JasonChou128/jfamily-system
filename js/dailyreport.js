@@ -1005,6 +1005,7 @@ async function addLeave() {
   const uid = isMgr() ? ($('drLeaveUser').value || me.uid) : me.uid;
   if (!from) { toast('請選擇起始日'); return; }
   if (from > to) { toast('起始日不能晚於結束日'); return; }
+  if (to >= '2027-01-01') { toast('2027 年起的假請到「🗓 差勤」頁籤申請；這裡只保留 2026 年以前的休假登記'); return; }   // v2.12
   const overlap = Object.values(leaves).find(l => l.uid === uid && !(to < l.from || from > l.to));
   if (overlap) { toast(`與已登記的休假 ${overlap.from}～${overlap.to} 重疊`); return; }
   const had = []; for (let d = from; d <= to && had.length < 400; d = addDays(d, 1)) if (Object.values(monthData[ym(d)] || {}).some(r => r.uid === uid && r.date === d)) had.push(d);
@@ -1016,6 +1017,7 @@ async function addLeave() {
   } catch (e) { toast('登記失敗：' + e.message); }
 }
 async function delLeave(k) {
+  if (leaves[k] && leaves[k].att) { toast('這筆由差勤系統同步，請到「🗓 差勤」頁籤取消假單'); return; }   // v2.12
   const l = leaves[k]; if (!l || !confirm(`刪除 ${userName(l.uid)} ${l.from}～${l.to} 的休假登記？`)) return;
   try { await remove(ref(db, `leave/${k}`)); toast('已刪除'); } catch (e) { toast('刪除失敗：' + e.message); }
 }
