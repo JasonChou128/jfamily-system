@@ -105,7 +105,7 @@ async function main() {
     const yearEnd = key.endsWith('-12');
     if (yearEnd) files.push({ filename: `${Y}_特休結算_售後服務部.xlsx`, content: await xbuf(wb => XL.buildSettleSheet(wb, X, members, Y)) });
     const lines = views.map(v => `${X.cn(v.uid)}：加班 ${v.T.total} 小時，加權時數 ${v.T.weighted}${v.T.D ? `，台積電假日進場 ${v.T.D} 次` : ''}${v.T.comp.convH ? `，未休補休轉加班費 ${v.T.comp.convH} 小時` : ''}${unconf.includes(v.uid) ? '（主管未確認）' : ''}`);
-    await send({ to: M.to, cc: [email(bossUid)], subject: `【J Family】加班單 ${P.label}${yearEnd ? '＋年度特休結算' : ''}`,
+    await send({ to: M.to, cc: M.cc, subject: `【J Family】加班單 ${P.label}${yearEnd ? '＋年度特休結算' : ''}`,
       text: [`本期（${P.label}）加班單如附件，每人一個工作表；請依各工作表填入時薪即可算出加班費。`, '', ...(lines.length ? lines : ['本期無人加班。']), '', yearEnd ? `另附 ${Y} 差勤年度（${A.attYear(Y).label}）特休結算：未休時數 × 月薪 ÷ 30 ÷ 8，請於 1 月 5 日發給。` : '', '本信由 J Family 差勤系統自動寄出。'].filter(x => x !== null).join('\n') }, files);
     if (yearEnd) for (const uid of members) {
       const b = X.balances(uid, Y); if (!X.hireOf(uid) || !email(uid)) continue;
@@ -115,7 +115,7 @@ async function main() {
     ups[`att/cycles/${key}/_sent`] = Date.now(); ups[`att/cycles/${key}/_queued`] = null; state['s27_' + key] = 1; state['r25_' + key] = 1;
     log(`${manual ? '手動' : '自動'}寄出加班單 ${P.label}，${views.length} 人有加班${unconf.length ? `，主管未確認 ${unconf.length} 人` : ''}`);
   }
-  if (due.remind25 && !due.send27 && !((att.cycles || {})[ck] || {})._sent) {
+  if (due.remind25 && !due.send27 && !state['s27_' + ck] && !((att.cycles || {})[ck] || {})._sent) {
     const P = A.cycleByKey(ck), lines = [];
     for (const uid of members) { const v = await X.otView(uid, P); if (!v.rows.length) continue; lines.push(`${X.cn(uid)}：加班 ${v.T.total} 小時${v.T.unpicked ? `，${v.T.unpicked} 天未選加班費／補休` : ''}${v.T.total > A.OT_CAP ? '，超過 46 小時' : ''}`); }
     await send({ to: [email(bossUid)], cc: [], subject: `【J Family】請確認本期加班（${P.label}）`, text: [`本期加班已結束，請於 27 日 08:00 前到 J Family「差勤」頁籤的「加班週期確認」確認；27 日 08:00 系統會自動寄給管理部。`, '', ...(lines.length ? lines : ['本期無人加班。'])].join('\n') });

@@ -95,7 +95,7 @@ function injectUi() {
   <div class="card"><div class="card-title"><span>📧 請假通知收件人</span><button class="btn btn-primary btn-sm" id="abMailSave">儲存收件人</button></div>
     <div class="form-group"><label>收件人（請假者本人會自動加入；多位以逗號分隔）</label><input class="dr-in" id="abMailTo"></div>
     <div class="form-group"><label>副本</label><input class="dr-in" id="abMailCc"></div>
-    <p class="dr-hint">事前請假的「待核准」通知只寄給主管本人。加班單與年度結算寄給「收件人」，副本主管。</p></div>
+    <p class="dr-hint">事前請假的「待核准」通知只寄給主管本人。加班單與年度結算的收件人、副本與請假通知相同（不含請假者本人）。</p></div>
   <div class="card"><div class="card-title"><span>👥 人員到職日（特休計算用）</span><button class="btn btn-primary btn-sm" id="abStaffSave">儲存</button></div><div id="abStaff"></div></div>` : ''}
   <div class="modal-overlay" id="abMailModal"><div class="modal" style="max-width:620px"><div class="modal-title" id="abMailTitle">📧 通知信</div><div id="abMailBody"></div><div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('abMailModal')">關閉</button></div></div></div>`;
   const cy = curYear(), ys = [cy - 1, cy, cy + 1].filter(y => y >= A.FIRST_YEAR).map(y => `<option value="${y}" ${y === cy ? 'selected' : ''}>${y}（${A.attYear(y).label}）</option>`).join('');
