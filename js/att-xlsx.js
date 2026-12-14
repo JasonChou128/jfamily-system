@@ -1,6 +1,6 @@
 // J Family v2.12 — 差勤 Excel（請假卡、加班單、年度結算）與共用計算環境
 // 網頁（js/att.js）與 24 小時 PC（att-xlsx.mjs，內容相同）共用；不依賴瀏覽器或 Firebase
-import * as A from './att-core.js?v=2.12.0';
+import * as A from './att-core.js?v=2.12.2';
 const fmtD = s => s ? s.slice(0, 10).replace(/-/g, '/') : '';
 const fmtDT = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` : '';
 const WK = '日一二三四五六';

@@ -149,18 +149,19 @@ export function monthTotals(rows) { const m = {}; rows.forEach(r => { const k = 
 // ── 請假通知信（網頁預覽與 24 小時 PC 寄信共用）──
 // mode：ask 待核准（只寄主管）、send 通知（本人＋收件人，副本）、auto 主管未核自動寄出、return 退回協商、cancel 取消
 // info：{ who, selfEmail, agentName, to:[], cc:[], bossEmail, autoAtText }
-const fmtDTm = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` : '';
+const fmtDTm = s => s ? `${s.slice(0, 10).replace(/-/g, '/')} ${s.slice(11, 16)}` : '';
 export function composeMail(L, mode, info) {
-  const range = `${fmtDTm(L.start)}–${fmtDTm(L.end)}`, three = L.hours >= 24 ? '【3 天以上】' : '';
+  const range = L.start.slice(0, 10) === L.end.slice(0, 10) ? `${fmtDTm(L.start)}–${L.end.slice(11, 16)}` : `${fmtDTm(L.start)}–${fmtDTm(L.end)}`, three = L.hours >= 24 ? '【3 天以上】' : '';
   const uniq = a => [...new Set(a.filter(Boolean))];
   const body = [`${info.who} 申請${L.type}`, `期間：${fmtDTm(L.start)} ～ ${fmtDTm(L.end)}，共 ${L.hours} 小時`, `類型：${KIND_LABEL[L.kind] || ''}`, `代理人：${info.agentName || '（無）'}`, `事由：${L.reason || ''}`];
+  const hi = ['Dear Sirs,', ''];
   const full = uniq([info.selfEmail, ...info.to]), cc = uniq(info.cc).filter(x => !full.includes(x));
   if (mode === 'ask') return { to: uniq([info.bossEmail]), cc: [], subject: `[待核准] ${info.who} ${L.type} ${range}（${L.hours} 小時）`,
     text: [...body, '', `請到 J Family「差勤」頁籤核准或退回協商。${info.autoAtText ? `若於 ${info.autoAtText} 前未處理，系統將自動寄出並標示「主管未核」。` : ''}`].join('\n') };
-  if (mode === 'return') return { to: full, cc, subject: `[退回協商] ${info.who} ${L.type} ${range}`, text: [...body, '', '主管退回協商，請與主管討論調整後重新送出。'].join('\n') };
-  if (mode === 'cancel') return { to: full, cc, subject: `[取消請假] ${info.who} ${L.type} ${range}`, text: [...body, '', '此假單已取消，請以此通知為準。'].join('\n') };
+  if (mode === 'return') return { to: full, cc, subject: `[退回協商] ${info.who} ${L.type} ${range}`, text: [...hi, ...body, '', '主管退回協商，請與主管討論調整後重新送出。'].join('\n') };
+  if (mode === 'cancel') return { to: full, cc, subject: `[取消請假] ${info.who} ${L.type} ${range}`, text: [...hi, ...body, '', '此假單已取消，請以此通知為準。'].join('\n') };
   const tag = mode === 'auto' ? '【主管未核】' : '';
-  return { to: full, cc, subject: `[請假通知]${three}${tag} ${info.who} ${L.type} ${range}（${L.hours} 小時）`, text: [...body, '', '附件：個人年度假卡（Excel）', '本信由 J Family 差勤系統自動寄出。'].join('\n') };
+  return { to: full, cc, subject: `[請假通知]${three}${tag} ${info.who} ${L.type} ${range}（${L.hours} 小時）`, text: [...hi, ...body, '', '附件：個人年度假卡（Excel）', '本信由 J Family 差勤系統自動寄出。'].join('\n') };
 }
 // 整天假才同步到舊「休假登記」（leave 節點，供日報、週報、每日彙整判斷休假）；半天假不同步，當天仍需填日報
 export function mirrorOf(L, id, isWorkdayFn, by) {
