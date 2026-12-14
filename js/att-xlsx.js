@@ -1,6 +1,6 @@
 // J Family v2.12 — 差勤 Excel（請假卡、加班單、年度結算）與共用計算環境
 // 網頁（js/att.js）與 24 小時 PC（att-xlsx.mjs，內容相同）共用；不依賴瀏覽器或 Firebase
-import * as A from './att-core.js?v=2.12.3';
+import * as A from './att-core.js?v=2.12.4';
 const fmtD = s => s ? s.slice(0, 10).replace(/-/g, '/') : '';
 const fmtDT = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` : '';
 const WK = '日一二三四五六';
@@ -82,7 +82,7 @@ export async function buildCardSheet(wb, X, uid, Y, L) {
   const rocD = d => `${+d.slice(0, 4) - 1911}年${d.slice(5, 7)}月${d.slice(8, 10)}日`;
   const recs = ls.filter(l => A.COUNTED(l.st));
   // 欄：1-9 假別勾選、10 自/至、11 月、12 日、13 時、14 時數、15 事由、16 請假人、17 代理人、18-26 時數計、27 部門主管、28 管理部、29 總經理
-  const W = [4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 6.5, 6.5, 20, 9, 9, 5.5, 5.5, 5.5, 5.5, 5, 5, 5, 5, 5.5, 9, 8, 10];
+  const W = [4, 4, 4, 4, 4, 4, 4, 4, 5, 4, 4, 4, 6.5, 6.5, 20, 9, 9, 5.5, 5.5, 5.5, 5.5, 5, 5, 5, 5, 5.5, 11.36, 9.79, 11.07];
   ws.columns = W.map(w => ({ width: w }));
   const F = (sz = 10, bold = false, color) => ({ name: FONT, size: sz, bold, ...(color ? { color: { argb: color } } : {}) });
   const cell = (r, c, v, o = {}) => { const x = ws.getCell(r, c); x.value = v; x.font = F(o.sz || 10, o.bold, o.color); x.alignment = { horizontal: o.h || 'center', vertical: 'middle', wrapText: true }; if (o.border !== false) x.border = BD; if (o.fill) fillC(x, o.fill); return x; };
@@ -98,7 +98,7 @@ export async function buildCardSheet(wb, X, uid, Y, L) {
     cell(4, 2 + m, past && hire && c.to >= A.LEAVE_START ? Math.round((b.ent.hours - usedTo(end)) * 10) / 10 : '', { sz: 9 });
     cell(5, 2 + m, c.to < now && c.to >= A.OT_START ? await X.compConvOfCycle(uid, ck) || 0 : '', { sz: 9 });
   }
-  ws.getRow(2).height = 8; ws.getRow(3).height = 18; ws.getRow(4).height = 30; ws.getRow(5).height = 30;
+  ws.getRow(2).height = 8; ws.getRow(3).height = 18; ws.getRow(4).height = 37.15; ws.getRow(5).height = 36.4;
   // 中：標題
   box(3, 15, 4, 16, '員工請假卡', { sz: 16, bold: true, border: false }); box(5, 15, 5, 16, `${roc} 年度`, { sz: 12, border: false });
   // 右上：到職日、核給特休、剩餘
@@ -147,13 +147,10 @@ export async function buildCardSheet(wb, X, uid, Y, L) {
   ['1. 請假流程：於 J Family 系統填寫假單。事前請假經部門主管核准後通知管理部；當天臨時請假與補假單送出即通知。部門主管 48 小時內未處理，系統自動通知。',
    '2. 請假以小時為單位，依南北上班時間（北部 09:00–18:00、南部 08:30–17:30）扣除午休 12:00–13:00 計算。',
    '3. 請假 3 個工作天（含）以上者，通知副本總經理，並由總經理簽核。',
-   '4. 差勤年度為前一年 12 月 25 日至當年 12 月 24 日（2027 年為 1 月 1 日至 12 月 24 日），與加班週期一致。特休依勞動基準法第 38 條按到職日比例給假；年度終結未休時數，依同法施行細則第 24 條之 1 折發工資，於 1 月 5 日發給。',
+   '4. 差勤年度為前一年 12/25 至當年 12/24（2027 年為 1/1 至 12/24），與加班週期一致。特休依勞動基準法第 38 條按到職日比例給假；年度未休時數依同法施行細則第 24 條之 1 折發工資，於 1/5 發給。',
    '5. 補休須於當期（每月 25 日至隔月 24 日）內休畢，不得跨期；當期未休時數依原加班費率轉為加班費（勞動基準法第 32 條之 1）。台積電假日進場不得選擇補休。',
    '6. 其他法定假別依勞工請假規則、性別平等工作法等現行規定辦理，法規修正時依生效日更新。「其他」欄註記：家照＝家庭照顧假、生理＝生理假、產檢＝產檢假、陪產＝陪產檢及陪產假、公傷＝公傷病假。']
-    .forEach(t => { ws.mergeCells(r, 1, r, 29); const x = cell(r, 1, t, { sz: 9, border: false, h: 'left' }); x.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
-      // 合併儲存格 Excel 不會自動調整列高，依字數估算行數（全形字算 2，保守取欄寬總和的 60%，避免 Excel 字型較寬時被截掉）
-      const cap = Math.floor(W.slice(0, 29).reduce((a, b) => a + b, 0) * 0.6), len = [...t].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 2 : 1), 0);
-      ws.getRow(r).height = Math.ceil(len / cap) * 14 + 4; r++; });
+    .forEach(t => { ws.mergeCells(r, 1, r, 29); const x = cell(r, 1, t, { sz: 9, border: false, h: 'left' }); x.alignment = { horizontal: 'left', vertical: 'middle', wrapText: false }; r++; });   // 每點一行，列高用 Excel 預設
   ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: slots <= 12 ? 1 : 0, horizontalCentered: true,
     margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.25 }, printArea: `A1:AC${r - 1}`, printTitlesRow: '8:9' };
   ws.headerFooter = { oddFooter: '&C第 &P 頁，共 &N 頁' };
