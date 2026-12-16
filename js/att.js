@@ -164,7 +164,7 @@ function renderForm() {
 async function submitLeave() {
   const uid = $('abWho').value, s = $('abStart').value, e = $('abEnd').value, type = $('abType').value, reason = $('abReason').value.trim();
   if (!s || !e || e <= s) return alert('請確認開始與結束時間');
-  if (s.slice(0, 10) < A.LEAVE_START) return alert(`差勤系統自 ${fmtD(A.LEAVE_START)} 起計入；${fmtD(A.LEAVE_START)} 以前的假請用日報頁的「休假登記」。`);
+  if (s.slice(0, 10) < A.LEAVE_START) return alert(`差勤系統自 ${fmtD(A.LEAVE_START)} 起計入；${fmtD(A.LEAVE_START)} 以前的假請洽主管登記。`);
   const hours = A.leaveHours(s, e, office(uid), d => isWorkdayFor(uid, d));
   if (!hours) return alert('這段期間沒有工作時數（可能都是假日或下班時間）');
   if (!reason) return alert('請填寫事由');

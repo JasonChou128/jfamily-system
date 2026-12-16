@@ -239,15 +239,9 @@ function buildPanels() {
     </div>
   </div>
   <div class="card" id="drLeaveCard">
-    <div class="card-title"><span>🏖 休假登記</span></div>
-    <p class="dr-hint" style="margin-bottom:10px">請假期間一次登記即可，登記的日子不需填日報，也不會被列為未回報。半天假不需登記。</p>
-    <div class="dr-grid">
-      <div class="form-group" id="drLeaveUserBox"><label>人員</label><select id="drLeaveUser"></select></div>
-      <div class="form-group"><label>起始日</label><input type="date" id="drLeaveFrom"></div>
-      <div class="form-group"><label>結束日</label><input type="date" id="drLeaveTo"></div>
-      <div class="form-group"><label>備註（選填）</label><input id="drLeaveNote" placeholder="例如：特休、病假"></div>
-    </div>
-    <button type="button" class="btn btn-primary btn-sm" id="drLeaveAdd">登記休假</button>
+    <div class="card-title"><span>🏖 休假紀錄</span></div>
+    <p class="dr-hint" style="margin-bottom:10px">請假請到「🗓 差勤」頁籤申請；全天假生效後會自動顯示在這裡，當天不需填日報。半天假不會列出，另外半天照常填日報。</p>
+    <div hidden><select id="drLeaveUser"></select><span id="drLeaveUserBox"></span></div>
     <div id="drLeaveList" style="margin-top:12px"></div>
   </div>
   <div class="card">
@@ -502,7 +496,7 @@ function bindForm() {
   $('drAddExp').onclick = () => { exps.push({ cat: '', amt: '', note: '' }); renderExps(); };
   $('drSubmit').onclick = submit;
   document.querySelectorAll('.dr-mode-btn').forEach(b => b.onclick = () => setMode(b.dataset.mode === 'office'));
-  $('drLeaveAdd').onclick = addLeave;
+  // v2.12.6：舊的「登記休假」已移除，請假一律走差勤頁籤（addLeave 保留未使用）
   $('drLeaveList').addEventListener('click', e => { const b = e.target.closest('[data-leave-del]'); if (b) delLeave(b.dataset.leaveDel); });
   $('drReset').onclick = () => { if (confirm('確定清空目前填寫的內容？')) resetForm(); };
   $('drCopy').onclick = copyLine;
@@ -749,7 +743,7 @@ export function startReport(opt = {}) {
 
 function validate() {
   if (!$('drDate').value) return '請選日期';
-  if (leaveOf(editing ? editing.uid : me.uid, $('drDate').value)) return '這天已登記休假；若當天有上班，請先刪除休假登記';
+  if (leaveOf(editing ? editing.uid : me.uid, $('drDate').value)) return '這天已登記休假；若當天有上班，請先到「🗓 差勤」取消假單，或刪除下方的休假紀錄';
   if (officeMode) {
     const h0 = hours(); if (h0 == null) return '請填工作時間'; if (h0 <= 0) return '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」';
     return validateExps();
@@ -993,7 +987,7 @@ function renderLeave() {
   }
   const since = addDays(today(), -60);
   const list = Object.entries(leaves).filter(([, l]) => (isMgr() || l.uid === me.uid) && l.to >= since).sort((a, b) => b[1].from.localeCompare(a[1].from));
-  if (!list.length) { box.innerHTML = '<div class="dr-hint">近期沒有休假登記</div>'; return; }
+  if (!list.length) { box.innerHTML = '<div class="dr-hint">近期沒有休假紀錄</div>'; return; }
   box.innerHTML = list.map(([k, l]) => {
     let n = 0; for (let d = l.from; d <= l.to && n < 400; d = addDays(d, 1)) if (isWorkday(d)) n++;
     const can = isMgr() || l.uid === me.uid;
