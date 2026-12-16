@@ -241,7 +241,6 @@ function buildPanels() {
   <div class="card" id="drLeaveCard">
     <div class="card-title"><span>🏖 休假紀錄</span></div>
     <p class="dr-hint" style="margin-bottom:10px">請假請到「🗓 差勤」頁籤申請；全天假生效後會自動顯示在這裡，當天不需填日報。半天假不會列出，另外半天照常填日報。</p>
-    <div hidden><select id="drLeaveUser"></select><span id="drLeaveUserBox"></span></div>
     <div id="drLeaveList" style="margin-top:12px"></div>
   </div>
   <div class="card">
