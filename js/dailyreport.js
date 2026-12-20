@@ -1367,6 +1367,12 @@ function trendSeries(key, sub) {   // 近 6 個月；本月與上月用即時資
   }
   return out;
 }
+// v2.12.7：前一天的跨夜日報延續到這一天（只用於熱力圖與日曆顯示；時數、加班、未填判斷仍算在開始那天）
+function carryOf(uid, d) {
+  const p = addDays(d, -1), md = monthData[ym(p)] || {};
+  const ends = Object.values(md).filter(r => r && r.uid === uid && r.date === p && r.overnight && r.end && r.end > '00:00').map(r => r.end).sort();
+  return ends.length ? ends[ends.length - 1] : '';
+}
 function heatmap(ms, m, rows) {
   const mEnd = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(), t = today();
   const days = Array.from({ length: mEnd }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`);
@@ -1374,16 +1380,17 @@ function heatmap(ms, m, rows) {
   const body = rows.map(([uid, u]) => {
     const s = ms.users[uid] || { daily: {}, unfilled: [] };
     return `<div class="wr-hrow"><span class="wr-hname">${esc(u.name)}</span>${days.map(d => {
-      const h = s.daily[d.slice(8)], wd = isWorkdayFor(uid, d);
-      if (h !== undefined) return `<span class="wr-hc" style="background:${heatColor(h)}" title="${esc(mdw(d))} ${h} 小時${wd ? '' : '（假日）'}"></span>`;
-      if (isWorkday(d) && (leaveOf(uid, d) || closureFor(uid, d))) return `<span class="wr-hc" style="background:#2B4C7E" title="${esc(mdw(d))} ${leaveOf(uid, d) ? '休假' : '停班'}"></span>`;
+      const h = s.daily[d.slice(8)], wd = isWorkdayFor(uid, d), cv = carryOf(uid, d), ct = cv ? `前日跨夜延續 00:00–${cv}（時數算在前一天）` : '';
+      if (h !== undefined) return `<span class="wr-hc" style="background:${heatColor(h)}" title="${esc(mdw(d))} ${h} 小時${wd ? '' : '（假日）'}${ct ? '；另有' + ct : ''}"></span>`;
+      if (isWorkday(d) && (leaveOf(uid, d) || closureFor(uid, d))) return `<span class="wr-hc" style="background:#2B4C7E" title="${esc(mdw(d))} ${leaveOf(uid, d) ? '休假' : '停班'}${ct ? '；' + ct : ''}"></span>`;
+      if (cv) return `<span class="wr-hc carry${s.unfilled.includes(d) ? ' miss' : ''}" title="${esc(mdw(d))} ${ct}${s.unfilled.includes(d) ? '；當天未填' : ''}"></span>`;
       if (s.unfilled.includes(d)) return `<span class="wr-hc miss" title="${esc(mdw(d))} 未填"></span>`;
       return `<span class="wr-hc ${d > t ? 'fut' : 'none'}"></span>`;
     }).join('')}</div>`;
   }).join('');
   return `<div class="wr-heat">${head}${body}</div>`;
 }
-const heatLegend = () => `<div class="wr-legend"><span><i style="background:#1F4A3C"></i>8 小時內</span><span><i style="background:#3FB68B"></i>8～10</span><span><i style="background:#E8C14A"></i>10～12</span><span><i style="background:#F08A3C"></i>12 以上</span><span><i style="background:#2B4C7E"></i>休假／停班</span><span><i class="miss"></i>未填</span></div>`;
+const heatLegend = () => `<div class="wr-legend"><span><i style="background:#1F4A3C"></i>8 小時內</span><span><i style="background:#3FB68B"></i>8～10</span><span><i style="background:#E8C14A"></i>10～12</span><span><i style="background:#F08A3C"></i>12 以上</span><span><i style="background:#2B4C7E"></i>休假／停班</span><span><i class="carry"></i>前日跨夜</span><span><i class="miss"></i>未填</span></div>`;
 function donut(items, total, label) {
   let acc = 0;
   const grad = items.map((c, i) => { const a = acc; acc += c.pd / (total || 1) * 100; return `${PAL[i % PAL.length]} ${a.toFixed(1)}% ${acc.toFixed(1)}%`; }).join(', ');
@@ -1498,11 +1505,14 @@ function dashEng(m) {
   for (let d = 1; d <= mEnd; d++) {
     const ds = `${m}-${String(d).padStart(2, '0')}`, h = s.daily[ds.slice(8)];
     let cls = '', st = '', lab = '';
+    const cv = carryOf(uid, ds), ct = cv ? `前日跨夜延續 00:00–${cv}（時數算在前一天）` : '', miss = s.unfilled.includes(ds);
     if (h !== undefined) { st = `background:${heatColor(h)};border-color:${heatColor(h)}`; lab = h + 'h'; cls = h > 10 ? 'dark' : ''; }
     else if (isWorkday(ds) && (leaveOf(uid, ds) || closureFor(uid, ds))) { st = 'background:#2B4C7E;border-color:#2B4C7E'; lab = leaveOf(uid, ds) ? '休假' : '停班'; }
-    else if (s.unfilled.includes(ds)) { cls = 'miss'; lab = '未填'; }
+    else if (cv) { cls = miss ? 'carry miss' : 'carry'; lab = miss ? '未填' : '跨夜'; }
+    else if (miss) { cls = 'miss'; lab = '未填'; }
     else if (!isWorkday(ds)) cls = 'off';
-    cells.push(`<div class="wr-cal-c ${cls}" style="${st}" ${s.unfilled.includes(ds) ? `data-start="${ds}" role="button" tabindex="0" title="補填 ${esc(mdw(ds))}"` : ''}><span>${d}</span><b>${lab}</b></div>`);
+    const tip = [miss ? `補填 ${mdw(ds)}` : (ct ? mdw(ds) : ''), ct].filter(Boolean).join('；');
+    cells.push(`<div class="wr-cal-c ${cls}" style="${st}" ${miss ? `data-start="${ds}" role="button" tabindex="0"` : ''}${tip ? ` title="${esc(tip)}"` : ''}><span>${d}</span><b>${lab}</b></div>`);
   }
   const tr = trendSeries('h', s0 => s0.users && s0.users[uid] ? s0.users[uid] : null);
   const mxH = Math.max(1, ...tr.map(x => x.v ? x.v.hours + x.v.ot : 0));
