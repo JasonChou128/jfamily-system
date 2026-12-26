@@ -44,7 +44,7 @@ export function startAtt(user) {
   onValue(ref(db, 'leave'), s => { mirror = s.val() || {}; renderForm(); });
   Promise.all(['holidays', 'workdays', 'closures'].map(k => get(ref(db, k)).then(s => { cal[k] = s.val() || {}; }).catch(() => {}))).then(renderAll);
   const err = e => { $('abErr').hidden = false; $('abErr').textContent = '無法讀取差勤資料：' + (e.message || e); };
-  const after = () => { renderAll(); if (otView) loadOt(); if (boss) renderCycles(); };
+  const after = () => renderAll();   // renderAll 內會排程重算加班（v2.12.9）
   if (boss) onValue(ref(db, 'att'), s => { B = { staff: {}, leaves: {}, ot: {}, mail: null, cycles: {}, ...(s.val() || {}) }; after(); }, err);
   else {
     onValue(ref(db, 'att/staff'), s => { B.staff = s.val() || {}; after(); }, err);
@@ -129,13 +129,12 @@ function fillSelect(id, withMe, blank) {
   el.innerHTML = (blank ? '<option value="">（無）</option>' : '') + members().map(([uid, u]) => `<option value="${uid}">${esc(u.name || u.email)}</option>`).join('');
   el.value = !boss && withMe ? me.uid : (cur && [...el.options].some(o => o.value === cur) ? cur : (withMe ? me.uid : el.options[0]?.value || ''));
 }
-let otLoaded = false;
 function renderAll() {
   if (!started || !$('abWho')) return;
   ['abWho', 'abCardWho', 'abOtWho'].forEach(id => fillSelect(id, true)); fillSelect('abAgent', false, true);
   renderForm(); renderList(); renderCard();
   if (boss) { renderStaff(); renderMailCfg(); }
-  if (!otLoaded && $('abOtWho').value) { otLoaded = true; loadOt(); }
+  recalc();
   { const t = [($('abStart').value || '').slice(11), ($('abEnd').value || '').slice(11)], oh = A.OFFICE_HOURS[office($('abWho').value)];
     if (oh && Object.values(A.OFFICE_HOURS).some(o => o.s === t[0] && o.e === t[1]) && (t[0] !== oh.s || t[1] !== oh.e)) setTimes($('abStart').value.slice(0, 10), $('abEnd').value.slice(0, 10), 'day'); }
 }
@@ -257,7 +256,9 @@ function renderCard() {
 // v2.12.8：日報改為即時監聽（取代 60 秒快取）；日報新增、修改、刪除後加班表與週期確認自動重算
 const repLive = {};
 let repTimer = 0;
-function repChanged() { clearTimeout(repTimer); repTimer = setTimeout(() => { if (otView) loadOt(); if (boss) renderCycles(); }, 400); }
+// v2.12.9：任何資料（人員、行事曆、差勤、日報）到齊或變動時都重算加班表與週期確認；合併 0.3 秒內的多次觸發
+function recalc() { clearTimeout(repTimer); repTimer = setTimeout(() => { if ($('abOtWho') && $('abOtWho').value) loadOt(); if (boss) renderCycles(); }, 300); }
+const repChanged = recalc;
 function watchRep(k) {
   if (repLive[k]) return repLive[k].ready;
   const o = repLive[k] = { v: [] }; let first = true;
