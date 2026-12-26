@@ -37,7 +37,7 @@ async function main() {
   if (!work) return;                                                // 沒事就結束（不寫紀錄）
 
   // ── 載入資料 ──
-  const [users, att, holidays, workdays, closures] = await Promise.all(['users', 'att', 'holidays', 'workdays', 'closures'].map(async p => (await get(p)) || {}));
+  const [users, att, holidays, workdays, closures, customers] = await Promise.all(['users', 'att', 'holidays', 'workdays', 'closures', 'master/customers'].map(async p => (await get(p)) || {}));   // v2.13.0 加讀客戶主檔判斷台積
   const leavesList = Object.entries(att.leaves || {}).flatMap(([uid, o]) => Object.entries(o || {}).map(([id, l]) => ({ id, ...l, uid: l.uid || uid })));
   const tierNum = uid => { const u = users[uid] || {}, t = Number(u.tier); return t >= 1 && t <= 4 ? t : (u.role === 'admin' ? 4 : 1); };
   const members = Object.keys(users).filter(uid => users[uid] && (users[uid].role === 'admin' || users[uid].role === 'eng') && ![2, 3].includes(tierNum(uid)));
@@ -45,7 +45,7 @@ async function main() {
   const repCache = {};
   const reportsFor = async (from, to) => { const out = []; let y = +from.slice(0, 4), m = +from.slice(5, 7);
     while (`${y}-${A.pad(m)}` <= to.slice(0, 7)) { const k = `${y}-${A.pad(m)}`; if (!repCache[k]) repCache[k] = Object.values((await get('reports/' + k)) || {}); out.push(...repCache[k]); m++; if (m > 12) { m = 1; y++; } } return out; };
-  const X = XL.makeCtx({ users, staff: att.staff || {}, leavesList, picks: att.ot || {}, cal: { holidays, workdays, closures }, bossUid, today: () => today, reportsFor });
+  const X = XL.makeCtx({ users, staff: att.staff || {}, leavesList, picks: att.ot || {}, cal: { holidays, workdays, closures }, bossUid, today: () => today, reportsFor, customers });
   const email = uid => (users[uid] && users[uid].email) || '';
   const split = v => String(v || '').split(/[,，;；\s]+/).map(x => x.trim()).filter(x => x.includes('@'));
   const phyllis = (Object.values(users).find(u => /翁婕芸|phyllis/i.test(`${u.cname || ''} ${u.name || ''} ${u.email || ''}`)) || {}).email;
@@ -104,7 +104,7 @@ async function main() {
     files.push({ filename: `${P.from.replace(/-/g, '')}-${P.to.replace(/-/g, '')}_加班單_售後服務部.xlsx`, content: await xbuf(wb => { if (!views.length) { const ws = wb.addWorksheet('加班單'); ws.getCell(1, 1).value = `${P.label} 無人加班`; } views.forEach(v => XL.buildOtSheet(wb, X, v, X.cn(v.uid))); }) });
     const yearEnd = key.endsWith('-12');
     if (yearEnd) files.push({ filename: `${Y}_特休結算_售後服務部.xlsx`, content: await xbuf(wb => XL.buildSettleSheet(wb, X, members, Y)) });
-    const lines = views.map(v => `${X.cn(v.uid)}：加班 ${v.T.total} 小時，加權時數 ${v.T.weighted}${v.T.D ? `，台積電假日進場 ${v.T.D} 次` : ''}${v.T.comp.convH ? `，未休補休轉加班費 ${v.T.comp.convH} 小時` : ''}${unconf.includes(v.uid) ? '（主管未確認）' : ''}`);
+    const lines = views.map(v => `${X.cn(v.uid)}：加班 ${v.T.total} 小時，加權時數 ${v.T.weighted}${v.T.D ? `，台積電假日進場 ${v.T.D} 次（${v.T.tsmcH.join('、')} 小時，每次 2000 元與時數×2×時薪取高）` : ''}${v.T.comp.convH ? `，未休補休轉加班費 ${v.T.comp.convH} 小時` : ''}${unconf.includes(v.uid) ? '（主管未確認）' : ''}`);
     await send({ to: M.to, cc: M.cc, subject: `【J Family】加班單 ${P.label}${yearEnd ? '＋年度特休結算' : ''}`,
       text: [`本期（${P.label}）加班單如附件，每人一個工作表；請依各工作表填入時薪即可算出加班費。`, '', ...(lines.length ? lines : ['本期無人加班。']), '', yearEnd ? `另附 ${Y} 差勤年度（${A.attYear(Y).label}）特休結算：未休時數 × 月薪 ÷ 30 ÷ 8，請於 1 月 5 日發給。` : '', '本信由 J Family 差勤系統自動寄出。'].filter(x => x !== null).join('\n') }, files);
     if (yearEnd) for (const uid of members) {

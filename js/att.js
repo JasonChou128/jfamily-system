@@ -5,8 +5,8 @@
 // 請假自 2027/1/1 起、加班自 2026/12/25 起；差勤年度為前一年 12/25 至當年 12/24（2027 為 1/1～12/24）
 import { db, today } from './config.js';
 import { ref, get, set, push, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.12.4';
-import * as XL from './att-xlsx.js?v=2.12.4';
+import * as A from './att-core.js?v=2.13.0';
+import * as XL from './att-xlsx.js?v=2.13.0';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -16,6 +16,7 @@ const fmtDT = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` 
 const WK = '日一二三四五六';
 
 let me = null, users = {}, cal = { holidays: {}, workdays: {}, closures: {} }, B = { staff: {}, leaves: {}, ot: {}, mail: null, cycles: {} }, mirror = {};
+let customers = null;   // master/customers；null＝尚未讀到（先不判斷台積）
 let started = false, otView = null, boss = false;
 
 const tierNum = uid => { const u = users[uid] || {}, t = Number(u.tier); return t >= 1 && t <= 4 ? t : (u.role === 'admin' ? 4 : 1); };
@@ -30,7 +31,7 @@ const bossEmail = () => (users[bossUid()] && users[bossUid()].email) || '';
 const hireOf = uid => (B.staff[uid] && B.staff[uid].hire) || '';
 const findUser = keys => { const e = Object.entries(users).find(([, u]) => keys.some(k => ((u.name || '') + ' ' + (u.cname || '') + ' ' + (u.email || '')).toLowerCase().includes(k))); return e ? e[1].email : ''; };
 const leaves = () => Object.entries(B.leaves || {}).flatMap(([uid, o]) => Object.entries(o || {}).map(([id, l]) => ({ id, ...l, uid: l.uid || uid, st: A.leaveStatus(l, Date.now()) })));
-const ctx = () => XL.makeCtx({ users, staff: B.staff, leavesList: leaves().map(({ st, ...l }) => l), picks: B.ot, cal, bossUid: bossUid(), today, reportsFor: readReports });
+const ctx = () => XL.makeCtx({ users, staff: B.staff, leavesList: leaves().map(({ st, ...l }) => l), picks: B.ot, cal, bossUid: bossUid(), today, reportsFor: readReports, customers });
 const isHoliday = s0 => !!(cal.holidays[s0.slice(0, 4)] && cal.holidays[s0.slice(0, 4)][s0]);
 const isWorkday = s0 => { if (cal.workdays[s0.slice(0, 4)] && cal.workdays[s0.slice(0, 4)][s0]) return true; const g = new Date(s0 + 'T00:00:00').getDay(); return g !== 0 && g !== 6 && !isHoliday(s0); };
 const isWorkdayFor = (uid, s0) => { if (!isWorkday(s0)) return false; const c = cal.closures[s0]; return !(c && (c.scope === 'all' || c.scope === office(uid) || c.scope === 'uid:' + uid)); };
@@ -42,6 +43,7 @@ export function startAtt(user) {
   injectUi();
   onValue(ref(db, 'users'), s => { users = s.val() || {}; renderAll(); });
   onValue(ref(db, 'leave'), s => { mirror = s.val() || {}; renderForm(); });
+  onValue(ref(db, 'master/customers'), s => { customers = s.val() || {}; renderAll(); }, () => {});   // v2.13.0 判斷台積電外勤
   Promise.all(['holidays', 'workdays', 'closures'].map(k => get(ref(db, k)).then(s => { cal[k] = s.val() || {}; }).catch(() => {}))).then(renderAll);
   const err = e => { $('abErr').hidden = false; $('abErr').textContent = '無法讀取差勤資料：' + (e.message || e); };
   const after = () => renderAll();   // renderAll 內會排程重算加班（v2.12.9）
@@ -287,20 +289,19 @@ function renderOt() {
   const { uid, P, rows, T, mt } = otView, over = T.total > A.OT_CAP, mOver = Object.entries(mt).filter(([, v]) => v > A.OT_CAP);
   const closed = !P.custom && today() > A.addDays(P.to, 3);
   $('abOt').innerHTML = `<div class="ab-kpis"><div class="ab-kpi"><span>${esc(P.label)} 加班</span><b style="${over ? 'color:#ff8a80' : ''}">${T.total} h</b><span>上限 ${A.OT_CAP} h${over ? '・已超過' : ''}</span></div>
-  <div class="ab-kpi"><span>加權時數</span><b>${T.weighted}</b><span>A×1.33＋B×1.66＋C×2</span></div><div class="ab-kpi"><span>台積電假日進場</span><b>${T.D} 次</b><span>${T.tsmcAmt.toLocaleString()} 元</span></div>
+  <div class="ab-kpi"><span>加權時數</span><b>${T.weighted}</b><span>A×1.33＋B×1.66＋C×2</span></div><div class="ab-kpi"><span>台積電假日進場</span><b>${T.D} 次</b><span>${T.D ? `每次 2000 元與 時數×2×時薪 取高（${T.tsmcH.join('、')} h）` : '依日報客戶自動判斷'}</span></div>
   <div class="ab-kpi"><span>補休（本期）</span><b>${Math.max(0, Math.round((T.comp.earned - T.comp.used) * 10) / 10)} h</b><span>取得 ${T.comp.earned}・已休 ${T.comp.used}</span></div></div>
   ${mOver.length ? `<div class="ab-bad">日曆月超過 46 小時：${mOver.map(([m, v]) => `${m}：${v} h`).join('、')}</div>` : ''}
   ${T.unpicked ? `<div class="ab-warn">有 ${T.unpicked} 天還沒選擇「加班費／補休」（未選視為加班費）。</div>` : ''}
   ${T.comp.convH ? `<div class="ab-warn">期間結束時未休補休 ${T.comp.convH} h 將轉為加班費（A ${T.comp.conv.A}・B ${T.comp.conv.B}・C ${T.comp.conv.C}），已計入加權時數。</div>` : ''}
   <div style="overflow-x:auto"><table class="data-table ab-tbl"><thead><tr><th>日期</th><th>日報工時</th><th>時段</th><th>加班</th><th>A 前2h</th><th>B 第3h起</th><th>C 假日</th><th>台積進場</th><th>加班費／補休</th><th>提醒</th></tr></thead><tbody>
   ${rows.map(r => `<tr class="${r.dow === 6 ? 'sat' : r.dow === 0 ? 'sun' : ''}"><td>${fmtD(r.date).slice(5)}（${WK[r.dow]}）${r.workday ? '' : '<span class="ab-tag">假日</span>'}</td><td>${r.h}</td><td>${esc(r.times)}</td><td><b>${r.ot}</b></td><td>${r.A || ''}</td><td>${r.B || ''}</td><td>${r.C || ''}</td>
-    <td>${r.workday ? '' : r.tsmc ? '✓' : r.locked || closed ? '' : `<input type="checkbox" data-ab-tsmc="${r.date}" title="台積電假日進場">`}</td>
-    <td>${r.tsmc ? '加班費（2000 元）' : r.locked ? `${r.pick === 'comp' ? '補休' : '加班費'} 🔒` : closed ? '加班費（已結算）' : `<select class="dr-in" data-ab-pick="${r.date}"><option value="">未選</option><option value="pay">加班費</option><option value="comp">補休</option></select>`}</td>
+    <td>${r.tsmc ? '<span class="ab-tag" title="假日的台積電外勤日報，系統自動判斷">✓ 台積</span>' : ''}</td>
+    <td>${r.locked ? `${r.pick === 'comp' ? '補休' : r.tsmc ? '加班費（2000／C 取高）' : '加班費'} 🔒` : closed ? '加班費（已結算）' : `<select class="dr-in" data-ab-pick="${r.date}"><option value="">未選</option><option value="pay">${r.tsmc ? '加班費（2000／C 取高）' : '加班費'}</option><option value="comp">補休</option></select>`}</td>
     <td>${r.sunday ? '<span class="ab-tag r">週日例假出勤</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="10" class="dr-hint">這段期間沒有加班</td></tr>'}</tbody></table></div>
-  <div class="ab-row" style="margin-top:8px"><span class="dr-hint">依日報工時：單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分算加班，假日全部算加班。加班費／補休、台積電假日進場選定後不能更改，有誤請找主管。</span>${boss ? '<button class="btn btn-ghost btn-sm" id="abOtReset">主管重設本期選擇</button>' : ''}</div>`;
+  <div class="ab-row" style="margin-top:8px"><span class="dr-hint">依日報工時：單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分算加班，假日全部算加班。假日的台積電外勤由系統自動判斷為「台積進場」：選加班費時每次取 2000 元與 時數×2×時薪 較高者（跨夜算開始當天一次），也可選補休。加班費／補休選定後不能更改，有誤請找主管。</span>${boss ? '<button class="btn btn-ghost btn-sm" id="abOtReset">主管重設本期選擇</button>' : ''}</div>`;
   $('abOt').querySelectorAll('[data-ab-pick]').forEach(s => s.onchange = async () => { if (!s.value) return; if (!confirm(`${s.dataset.abPick} 選「${s.value === 'comp' ? '補休' : '加班費'}」？選定後不能更改。`)) { s.value = ''; return; } await setPick(uid, s.dataset.abPick, { pick: s.value }); });
-  $('abOt').querySelectorAll('[data-ab-tsmc]').forEach(c => c.onchange = async () => { if (!confirm(`${c.dataset.abTsmc} 標記為「台積電假日進場」（當日 2000 元，不能選補休）？標記後不能更改。`)) { c.checked = false; return; } await setPick(uid, c.dataset.abTsmc, { tsmc: true, pick: 'pay' }); });
-  if (boss) $('abOtReset').onclick = async () => { if (!confirm('清除這段期間的加班費／補休選擇與台積進場標記？')) return; const up = {}; rows.forEach(r => up[`att/ot/${uid}/${r.date}`] = null); await update(ref(db), up); };
+  if (boss) $('abOtReset').onclick = async () => { if (!confirm('清除這段期間的加班費／補休選擇？')) return; const up = {}; rows.forEach(r => up[`att/ot/${uid}/${r.date}`] = null); await update(ref(db), up); };
 }
 async function setPick(uid, date, v) { try { await set(ref(db, `att/ot/${uid}/${date}`), v); } catch (e) { alert('儲存失敗：' + (e.message || e)); } }
 

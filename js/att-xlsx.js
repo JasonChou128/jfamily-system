@@ -1,6 +1,6 @@
 // J Family v2.12 — 差勤 Excel（請假卡、加班單、年度結算）與共用計算環境
 // 網頁（js/att.js）與 24 小時 PC（att-xlsx.mjs，內容相同）共用；不依賴瀏覽器或 Firebase
-import * as A from './att-core.js?v=2.12.4';
+import * as A from './att-core.js?v=2.13.0';
 const fmtD = s => s ? s.slice(0, 10).replace(/-/g, '/') : '';
 const fmtDT = s => s ? `${s.slice(5, 10).replace('-', '/')} ${s.slice(11, 16)}` : '';
 const WK = '日一二三四五六';
@@ -9,6 +9,8 @@ const WK = '日一二三四五六';
 // data：{ users, staff, leaves:[{id, uid, ...}], picks:{uid:{date:{pick,tsmc}}}, cal:{holidays,workdays,closures}, bossUid, today:()=>YYYY-MM-DD, reportsFor:async(from,to)=>[] }
 export function makeCtx(data) {
   const X = { ...data };
+  // v2.13.0：台積電假日進場由日報客戶自動判斷（data.customers＝master/customers）
+  X.isTsmc = r => !!(r && r.cust && X.customers && X.customers[r.cust] && A.isTsmcName(X.customers[r.cust].name));
   const U = () => X.users || {};
   X.tierNum = uid => { const u = U()[uid] || {}, t = Number(u.tier); return t >= 1 && t <= 4 ? t : (u.role === 'admin' ? 4 : 1); };
   X.office = uid => (U()[uid] && U()[uid].office) === 'tn' ? 'tn' : 'tf';
@@ -31,7 +33,7 @@ export function makeCtx(data) {
   X.compUsed = (uid, from, to) => X.leaves().filter(l => l.uid === uid && l.type === '補休' && A.COUNTED(l.st) && l.start.slice(0, 10) >= from && l.start.slice(0, 10) <= to).reduce((a, l) => a + l.hours, 0);
   X.otView = async (uid, P) => {
     const reps = await X.reportsFor(P.from < A.OT_START ? A.OT_START : P.from, P.to), picks = ((X.picks || {})[uid]) || {};
-    const rows = A.otRows(reps, uid, P.from < A.OT_START ? A.OT_START : P.from, P.to, X.isWorkdayFor, picks);
+    const rows = A.otRows(reps, uid, P.from < A.OT_START ? A.OT_START : P.from, P.to, X.isWorkdayFor, picks, X.customers ? X.isTsmc : null);
     const T = A.otTotals(rows, X.compUsed(uid, P.from, P.to)), mt = A.monthTotals(rows);
     return { uid, P, rows, T, mt };
   };
@@ -148,7 +150,7 @@ export async function buildCardSheet(wb, X, uid, Y, L) {
    '2. 請假以小時為單位，依南北上班時間（北部 09:00–18:00、南部 08:30–17:30）扣除午休 12:00–13:00 計算。',
    '3. 請假 3 個工作天（含）以上者，通知副本總經理，並由總經理簽核。',
    '4. 差勤年度為前一年 12/25 至當年 12/24（2027 年為 1/1 至 12/24），與加班週期一致。特休依勞動基準法第 38 條按到職日比例給假；年度未休時數依同法施行細則第 24 條之 1 折發工資，於 1/5 發給。',
-   '5. 補休須於當期（每月 25 日至隔月 24 日）內休畢，不得跨期；當期未休時數依原加班費率轉為加班費（勞動基準法第 32 條之 1）。台積電假日進場不得選擇補休。',
+   '5. 補休須於當期（每月 25 日至隔月 24 日）內休畢，不得跨期；當期未休時數依原加班費率轉為加班費（勞動基準法第 32 條之 1）。台積電假日進場亦可選擇補休。',
    '6. 其他法定假別依勞工請假規則、性別平等工作法等現行規定辦理，法規修正時依生效日更新。「其他」欄註記：家照＝家庭照顧假、生理＝生理假、產檢＝產檢假、陪產＝陪產檢及陪產假、公傷＝公傷病假。']
     .forEach(t => { ws.mergeCells(r, 1, r, 29); const x = cell(r, 1, t, { sz: 9, border: false, h: 'left' }); x.alignment = { horizontal: 'left', vertical: 'middle', wrapText: false }; r++; });   // 每點一行，列高用 Excel 預設
   ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: slots <= 12 ? 1 : 0, horizontalCentered: true,
@@ -162,27 +164,27 @@ export function buildOtSheet(wb, X, view, sheetName) {
   const info = [[1, 1, '姓名'], [2, 3, nm], [4, 4, '辦公室'], [5, 5, X.officeName(uid)], [6, 6, '期間'], [7, 8, P.label], [9, 9, '時薪（人資填）'], [10, 10, '']];
   info.forEach(([a, z, v], j) => { if (a !== z) ws.mergeCells(3, a, 3, z); const c = ws.getCell(3, a); if (j % 2 === 0) { c.value = v; labelC(c); } else valC(c, v); for (let k = a; k <= z; k++) ws.getCell(3, k).border = BD; });
   fillC(ws.getCell(3, 10), YEL); ws.getRow(3).height = 22;
-  row(ws, 5, ['日期', '星期', '日報時段', '加班\n(小時)', 'A 平日\n前2小時', 'B 平日\n第3小時起', 'C 假日', 'D 台積\n假日進場', '加班費／補休', '備註'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: NAVY }); ws.getRow(5).height = 32;
+  row(ws, 5, ['日期', '星期', '日報時段', '加班\n(小時)', 'A 平日\n前2小時', 'B 平日\n第3小時起', 'C 假日', 'D 台積進場\n(小時)', '加班費／補休', '備註'], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: NAVY }); ws.getRow(5).height = 32;
   let r = 6;
-  rows.forEach(x => { const pay = x.pick !== 'comp'; const v = [fmtD(x.date), WK[x.dow], x.times, x.ot, pay ? x.A || '' : '', pay ? x.B || '' : '', pay ? x.C || '' : '', x.D || '', x.tsmc ? '加班費（2000）' : x.pick === 'comp' ? '補休' : '加班費', x.sunday ? '週日例假出勤' : ''];
+  rows.forEach(x => { const pay = x.pick !== 'comp'; const v = [fmtD(x.date), WK[x.dow], x.times, x.ot, pay ? x.A || '' : '', pay ? x.B || '' : '', pay && !x.tsmc ? x.C || '' : '', pay && x.tsmc ? x.C : '', x.pick === 'comp' ? '補休' : x.tsmc ? '加班費（2000／C×2 取高）' : '加班費', x.sunday ? '週日例假出勤' : ''];
     row(ws, r, v, x.dow === 6 ? { fill: 'FFDDEBF7' } : x.dow === 0 ? { fill: 'FFFCE4E4' } : {}); ws.getRow(r).height = fitH(v, W); r++; });
   if (T.comp.convH) { row(ws, r, ['', '', '未休補休轉加班費', T.comp.convH, T.comp.conv.A || '', T.comp.conv.B || '', T.comp.conv.C || '', '', '期間結束轉入', ''], { fill: YEL }); ws.getRow(r++).height = 20; }
   if (!rows.length) { row(ws, r, ['', '', '本期無加班', '', '', '', '', '', '', '']); ws.getRow(r++).height = 20; }
-  const t = r; row(ws, t, ['合計', '', '', T.total, T.A, T.B, T.C, T.D, '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(t, 1, t, 3); ws.getRow(t).height = 22;
+  const t = r; row(ws, t, ['合計', '', '', T.total, T.A, T.B, T.C, T.D ? `${T.D} 次` : 0, '', ''], { font: { bold: true, color: { argb: 'FFFFFFFF' } }, fill: MID }); ws.mergeCells(t, 1, t, 3); ws.getRow(t).height = 22;
   r = t + 2;
-  const sum = [['本期加班總時數', `${T.total} 小時${T.total > A.OT_CAP ? '（超過 46 小時上限）' : ''}`], ['加權時數＝A×1.33＋B×1.66＋C×2', T.weighted], ['台積電假日進場', `${T.D} 次＝${T.tsmcAmt.toLocaleString()} 元`], ['★ 加班費合計＝加權時數 × 時薪＋台積電假日進場', null], ['補休（取得／已休）', `${T.comp.earned}／${T.comp.used} 小時`]];
+  const sum = [['本期加班總時數', `${T.total} 小時${T.total > A.OT_CAP ? '（超過 46 小時上限）' : ''}`], ['加權時數＝A×1.33＋B×1.66＋C×2', T.weighted], ['台積電假日進場（每次 2000 元與時數×2×時薪取高）', T.D ? `${T.D} 次（${T.tsmcH.join('、')} 小時），至少 ${T.tsmcAmt.toLocaleString()} 元` : '0 次'], ['★ 加班費合計＝加權時數 × 時薪＋台積電假日進場', null], ['補休（取得／已休）', `${T.comp.earned}／${T.comp.used} 小時`]];
   const sStart = r;
   sum.forEach(([k, v], i) => { ws.mergeCells(r, 1, r, 4); ws.mergeCells(r, 5, r, 6); const a = ws.getCell(r, 1), c = ws.getCell(r, 5);
     a.value = k; a.font = { name: FONT, size: 10, bold: i === 3 }; a.alignment = { vertical: 'middle' }; for (let k2 = 1; k2 <= 6; k2++) ws.getCell(r, k2).border = BD;
     c.font = { name: FONT, size: 10, bold: i === 3 }; c.alignment = { horizontal: 'center', vertical: 'middle' };
-    c.value = i === 3 ? { formula: `IF(J3="","（待人資填入時薪）",ROUND(${T.weighted}*J3+${T.tsmcAmt},0))` } : v; if (i === 3) { c.numFmt = '#,##0'; fillC(c, 'FFE2EFDA'); }
+    c.value = i === 3 ? { formula: `IF(J3="","（待人資填入時薪）",ROUND(${T.weighted}*J3${(T.tsmcH || []).map(h => `+MAX(2000,ROUND(${h}*2*J3,0))`).join('')},0))` } : v; if (i === 3) { c.numFmt = '#,##0'; fillC(c, 'FFE2EFDA'); }
     ws.getRow(r).height = 20; r++; });
   // 簽名欄
   [['申請人', 7, 8], ['主管', 9, 9], ['管理部', 10, 10]].forEach(([k, a, z]) => { if (a !== z) { ws.mergeCells(sStart, a, sStart, z); ws.mergeCells(sStart + 1, a, sStart + 4, z); } else ws.mergeCells(sStart + 1, a, sStart + 4, a);
     const c = ws.getCell(sStart, a); c.value = k; labelC(c); for (let rr = sStart; rr <= sStart + 4; rr++) for (let cc = a; cc <= z; cc++) ws.getCell(rr, cc).border = BD;
     const v = X.signOf(uid)[k]; if (v) valC(ws.getCell(sStart + 1, a), v); });
   r++; ws.mergeCells(r, 1, r, 10); const nt = ws.getCell(r, 1);
-  nt.value = '費率：平日前 2 小時 1.33、第 3 小時起 1.66、假日 2 倍；台積電假日進場當日 2,000 元不論時數，不得選補休。工時依日報，單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分為加班。';
+  nt.value = '費率：平日前 2 小時 1.33、第 3 小時起 1.66、假日 2 倍；台積電假日進場（系統依日報客戶自動判斷）每次取 2,000 元與「時數×2×時薪」較高者，也可選補休；跨夜算開始當天一次。工時依日報，單日超過 6 小時扣 1 小時午休；工作日超過 8 小時的部分為加班。';
   nt.font = { name: FONT, size: 9, color: { argb: 'FF595959' } }; nt.alignment = { vertical: 'top', wrapText: true }; ws.getRow(r).height = 30;
   PRINT(ws, 'landscape', 'J', r, '5:5');
   return ws;

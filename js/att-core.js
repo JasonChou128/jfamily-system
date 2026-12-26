@@ -108,25 +108,28 @@ export function cycleByKey(key) { // key＝結束月份 YYYY-MM
 
 // ── 每日加班拆分 ──
 // h：當日日報工時合計；workday：是否工作日；tsmc：台積電假日進場
+// v2.13.0：台積電假日進場的時數照樣記在 C（補休時用），選加班費時改按「2000 元與 C×2×時薪取高」計，不進加權時數
 export function dayOt(h, workday, tsmc) {
   const w = r1(h - (h > 6 ? 1 : 0));
   if (workday) { const ot = r1(Math.max(0, w - 8)); const A = Math.min(2, ot); return { w, ot, A: r1(A), B: r1(ot - A), C: 0, D: 0 }; }
-  if (tsmc) return { w, ot: w, A: 0, B: 0, C: 0, D: 1 };
-  return { w, ot: w, A: 0, B: 0, C: w, D: 0 };
+  return { w, ot: w, A: 0, B: 0, C: w, D: tsmc ? 1 : 0 };
 }
+// 台積電客戶判斷：主檔客戶名稱含 tsmc 或 台積
+export const isTsmcName = n => /tsmc|台積/i.test(String(n || ''));
 const hoursOf = r => { if (!r.start || !r.end) return 0; const a = toMin(r.start), b = toMin(r.end) + (r.overnight ? 1440 : 0); return Math.max(0, (b - a) / 60); };
-// reports：日報陣列；picks：{date:{pick:'pay'|'comp', tsmc:bool}}
-export function otRows(reports, uid, from, to, isWorkdayFor, picks = {}) {
+// reports：日報陣列；picks：{date:{pick:'pay'|'comp'}}；isTsmc(r)：這張日報是否為台積電外勤（v2.13.0 起系統自動判斷，不再手動勾選）
+export function otRows(reports, uid, from, to, isWorkdayFor, picks = {}, isTsmc = null) {
   const by = {};
   reports.filter(r => r && r.uid === uid && r.date >= from && r.date <= to).forEach(r => {
-    const o = by[r.date] = by[r.date] || { h: 0, s: [], sites: [] }; o.h += hoursOf(r); o.s.push(`${r.start || '?'}–${r.end || '?'}${r.overnight ? '(+1)' : ''}`); if (r.siteLabel) o.sites.push(r.siteLabel);
+    const o = by[r.date] = by[r.date] || { h: 0, s: [], sites: [], tsmc: false }; o.h += hoursOf(r); o.s.push(`${r.start || '?'}–${r.end || '?'}${r.overnight ? '(+1)' : ''}`); if (r.siteLabel) o.sites.push(r.siteLabel);
+    if (isTsmc && r.kind !== 'office' && isTsmc(r)) o.tsmc = true;
   });
   return Object.keys(by).sort().map(date => {
-    const wd = isWorkdayFor(uid, date), p = picks[date] || {}, tsmc = !wd && !!p.tsmc;
+    const wd = isWorkdayFor(uid, date), p = picks[date] || {}, tsmc = !wd && (isTsmc ? by[date].tsmc : !!p.tsmc);
     const x = dayOt(by[date].h, wd, tsmc);
     const dow = new Date(date + 'T00:00:00').getDay();
-    return { date, dow, workday: wd, sunday: dow === 0, times: by[date].s.join('、'), sites: [...new Set(by[date].sites)].join('、'), h: r1(by[date].h), ...x, tsmc, pick: tsmc ? 'pay' : (p.pick || ''), locked: !!p.pick || tsmc };
-  }).filter(r => r.ot > 0 || r.D > 0);
+    return { date, dow, workday: wd, sunday: dow === 0, times: by[date].s.join('、'), sites: [...new Set(by[date].sites)].join('、'), h: r1(by[date].h), ...x, tsmc, pick: p.pick || '', locked: !!p.pick };
+  }).filter(r => r.ot > 0);
 }
 // 補休：本期選補休的時數（依日期先後），扣掉本期已休，剩下的依原類型轉加班費
 export function compSettle(rows, usedHours) {
@@ -137,12 +140,15 @@ export function compSettle(rows, usedHours) {
   return { earned: r1(earned), used: r1(usedHours), conv, convH: r1(conv.A + conv.B + conv.C), over: r1(Math.max(0, left)) };
 }
 export function otTotals(rows, used = 0) {
-  const pay = rows.filter(r => r.pick !== 'comp');
-  const s = k => r1(pay.reduce((a, r) => a + r[k], 0));
+  const pay = rows.filter(r => r.pick !== 'comp'), payN = pay.filter(r => !r.tsmc), payT = pay.filter(r => r.tsmc);
+  const s = k => r1(payN.reduce((a, r) => a + r[k], 0));
   const c = compSettle(rows, used);
-  const A = r1(s('A') + c.conv.A), B = r1(s('B') + c.conv.B), C = r1(s('C') + c.conv.C), D = pay.reduce((a, r) => a + r.D, 0);
-  return { total: r1(rows.reduce((a, r) => a + r.ot, 0)), A, B, C, D, weighted: Math.round((A * RATES.A + B * RATES.B + C * RATES.C) * 100) / 100, tsmcAmt: D * RATES.D, comp: c, unpicked: rows.filter(r => !r.pick).length };
+  const A = r1(s('A') + c.conv.A), B = r1(s('B') + c.conv.B), C = r1(s('C') + c.conv.C), D = payT.length;
+  // tsmcH：每次台積電假日進場的時數；金額＝各次 max(2000, 時數×2×時薪)，時薪由管理部填，網頁只顯示下限
+  return { total: r1(rows.reduce((a, r) => a + r.ot, 0)), A, B, C, D, tsmcH: payT.map(r => r.C), weighted: Math.round((A * RATES.A + B * RATES.B + C * RATES.C) * 100) / 100, tsmcAmt: D * RATES.D, comp: c, unpicked: rows.filter(r => !r.pick).length };
 }
+// 台積電進場金額（有時薪時）：每次取 2000 與 時數×2×時薪 的較高者
+export const tsmcPay = (hs, wage) => hs.reduce((a, h) => a + Math.max(RATES.D, Math.round(h * RATES.C * wage)), 0);
 // 每個日曆月的加班時數（46 小時檢查）
 export function monthTotals(rows) { const m = {}; rows.forEach(r => { const k = r.date.slice(0, 7); m[k] = r1((m[k] || 0) + r.ot); }); return m; }
 
