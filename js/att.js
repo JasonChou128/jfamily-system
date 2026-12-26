@@ -254,16 +254,24 @@ function renderCard() {
 }
 
 // ── 加班 ──
-const repCache = {};
+// v2.12.8：日報改為即時監聽（取代 60 秒快取）；日報新增、修改、刪除後加班表與週期確認自動重算
+const repLive = {};
+let repTimer = 0;
+function repChanged() { clearTimeout(repTimer); repTimer = setTimeout(() => { if (otView) loadOt(); if (boss) renderCycles(); }, 400); }
+function watchRep(k) {
+  if (repLive[k]) return repLive[k].ready;
+  const o = repLive[k] = { v: [] }; let first = true;
+  o.ready = new Promise((res, rej) => onValue(ref(db, 'reports/' + k), s => {
+    o.v = Object.values(s.val() || {});
+    if (first) { first = false; res(); } else repChanged();
+  }, e => { if (first) { first = false; delete repLive[k]; rej(e); } }));
+  return o.ready;
+}
 async function readReports(from, to) {
   const ms = []; let y = +from.slice(0, 4), m = +from.slice(5, 7);
   while (`${y}-${A.pad(m)}` <= to.slice(0, 7)) { ms.push(`${y}-${A.pad(m)}`); m++; if (m > 12) { m = 1; y++; } }
-  const out = [];
-  for (const k of ms) {
-    if (!repCache[k] || Date.now() - repCache[k].t > 60e3) { const s = await get(ref(db, 'reports/' + k)); repCache[k] = { t: Date.now(), v: Object.values(s.val() || {}) }; }
-    out.push(...repCache[k].v);
-  }
-  return out;
+  await Promise.all(ms.map(watchRep));
+  return ms.flatMap(k => repLive[k].v);
 }
 function otPeriod() {
   if ($('abOtMode').value === 'range') { const f = $('abOtFrom').value, t = $('abOtTo').value; return f && t && f <= t ? { from: f, to: t, label: `${fmtD(f)}～${fmtD(t)}`, custom: true } : null; }

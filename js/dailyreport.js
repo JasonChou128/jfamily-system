@@ -546,7 +546,7 @@ function hours() {
 }
 function showHours() {
   const h = hours();
-  $('drHours').textContent = h == null ? '' : h <= 0 ? '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」' : `工作時數 ${round1(h)} 小時`;
+  $('drHours').textContent = h == null ? '' : h <= 0 ? '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」' : h >= 24 ? '⚠ ' + '勾了「結束於隔日」，結束時間要早於開始時間（例如 22:00～06:00）；當天就下班請取消勾選' : `工作時數 ${round1(h)} 小時${h > 16 ? '（超過 16 小時，請確認時間與「結束於隔日」）' : ''}`;
 }
 
 // ── 路線 ──
@@ -744,13 +744,13 @@ function validate() {
   if (!$('drDate').value) return '請選日期';
   if (leaveOf(editing ? editing.uid : me.uid, $('drDate').value)) return '這天已登記休假；若當天有上班，請先到「🗓 差勤」取消假單，或刪除下方的休假紀錄';
   if (officeMode) {
-    const h0 = hours(); if (h0 == null) return '請填工作時間'; if (h0 <= 0) return '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」';
+    const h0 = hours(); if (h0 == null) return '請填工作時間'; if (h0 <= 0) return '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」'; if (h0 >= 24) return '勾了「結束於隔日」，結束時間要早於開始時間（例如 22:00～06:00）；當天就下班請取消勾選';
     return validateExps();
   }
   if (!$('drCust').value) return '請選客戶';
   if (!$('drSite').value) return '請選案場';
   if (!$('drProd').value) return '請選產品';
-  const h = hours(); if (h == null) return '請填工作時間'; if (h <= 0) return '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」';
+  const h = hours(); if (h == null) return '請填工作時間'; if (h <= 0) return '結束時間早於開始時間；若做到隔天，請勾選「結束於隔日」'; if (h >= 24) return '勾了「結束於隔日」，結束時間要早於開始時間（例如 22:00～06:00）；當天就下班請取消勾選';
   if (!items.some(t => t.trim())) return '處理事項至少填一條';
   if ($('drDrive').checked) {
     if (route.origin.type === 'custom' && !String(route.origin.name || '').trim()) return '請填起點的地點簡稱';
@@ -773,6 +773,7 @@ function validateExps() {
 
 async function submit() {
   const m = validate(); $('drErr').textContent = m; if (m) return;
+  { const h = hours(); if (h > 16 && !confirm(`這筆工作時數 ${round1(h)} 小時，超過 16 小時。\n請確認上下班時間與「結束於隔日」是否正確，確定要送出嗎？`)) return; }   // v2.12.8
   const now = new Date().toISOString(), date = $('drDate').value, month = ym(date);
   const drive = !officeMode && $('drDrive').checked;
   const rec = {

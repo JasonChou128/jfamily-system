@@ -641,7 +641,7 @@ function onLoginSuccess(user) {
   startSurvey(user);   // v2.8：員工滿意度問卷（總覽提醒、主管管理）
   startReview(user);   // v2.9：個人績效評估（考績）
   // v2.12 差勤正式版（請假＋加班）：主管與工程師（等級 1）；助理暫不使用。動態載入避免快取舊檔時整頁失效
-  if (isBoss(user) || tierOf(user) === 1) import('./js/att.js?v=2.12.6').then(m => m.startAtt(user)).catch(e => console.warn('差勤載入失敗', e));
+  if (isBoss(user) || tierOf(user) === 1) import('./js/att.js?v=2.12.8').then(m => m.startAtt(user)).catch(e => console.warn('差勤載入失敗', e));
 }
 
 function startClock() {
