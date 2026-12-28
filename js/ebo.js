@@ -122,14 +122,14 @@ export const eboForm = {
       if (keys.length > 1) ups[`hist/${rid}/${newHid()}`] = { ...histOf('report', r, keys), by: rec.uid, byName: userName || '' };
       ups[`robots/${rid}/upd`] = { at: rec.updatedAt, by: rec.uid, byName: userName || '', date: rec.date, rep: `${month}/${id}` };
     });
-    autoMerge(rec, month, id, userName, ups);
+    autoMerge(rec, month, id, userName, ups, codes);
     if (Object.keys(ups).length) await update(ref(db, 'ebo'), ups);
   },
 };
 
 // ═════════════ v2.14.0 日報自動整併 ═════════════
 // 工程師沒勾 EBO 機台時，從「處理事項」裡寫到 EBO#n／MR n 的行，自動整理成「YYYY.MM.DD 內容」加到該機台 Current status（依日期插入，同一張日報修改時取代原本那行）
-// EBO#n＝MR n（全廠編號不重複）；有勾選的機台以勾選內容為準；沒寫機台號的行不處理
+// EBO#n＝MR n，只對應日報案場所屬廠區的機台；有勾選的機台以勾選內容為準；沒寫機台號的行不處理
 const ROBOT_RE = /(?:EBO|MR)\s*(?:Nr\.?|No\.?)?\s*#?\s*(\d{1,3})/gi;
 const mrNo = r => { const m = String((r && r.mr) || '').match(/(\d+)/); return m ? +m[1] : null; };
 export function autoLines(rec) {
@@ -137,7 +137,7 @@ export function autoLines(rec) {
   (rec.items || []).forEach(line => {
     const t = String(line || '').trim(); if (!t) return;
     const nums = [...new Set([...t.matchAll(ROBOT_RE)].map(m => +m[1]))]; if (!nums.length) return;
-    const body = t.replace(ROBOT_RE, ' ').replace(/^[\s,，、;；:：&＆和及\-–—]+/, '').replace(/\s*[,，、]\s*(?=[,，、]|$)/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[。.]$/, '');
+    const body = t.replace(ROBOT_RE, ' ').replace(/#+/g, ' ').replace(/^(?:[\s,，、;；:：&＆\-–—]|and\b|與|和|及|跟)+/i, '').replace(/\s*[,，、]\s*(?=[,，、]|$)/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[。.]$/, '');
     if (!body) return;
     nums.forEach(n => { (by[n] = by[n] || []).push(body); });
   });
@@ -153,10 +153,11 @@ export function mergeStatus(status, line, oldLine) {
   for (let i = 0; i < ls.length; i++) { const ld = lineDate(ls[i]); if (ld && ld > d) { at = i; break; } }
   ls.splice(at, 0, line); return ls.join('\n');
 }
-function autoMerge(rec, month, id, userName, ups) {
+function autoMerge(rec, month, id, userName, ups, codes) {
   if (!rec || rec.kind === 'office') return;
   const by = autoLines(rec), key = `${month}_${id}`, ticked = rec.ebo || {};
-  const robots = Object.entries(E.robots || {});
+  // 只對應這張日報案場所屬廠區的機台（例如 F14 的 MR9 不會被當成 F20 MR 9）
+  const robots = Object.entries(E.robots || {}).filter(([, r]) => (codes || []).includes(r.fab));
   // 先清掉這張日報以前整併過、這次已不再提到的機台
   robots.forEach(([rid, r]) => { const old = r.auto && r.auto[key]; if (!old) return;
     const n = mrNo(r); if (by[n] && !ticked[rid]) return;
