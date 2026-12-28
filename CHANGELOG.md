@@ -569,3 +569,9 @@ Boss 12/26 決定：只適用台積電；系統自動判定；預設 2000 元，
 | js/ebo.js | 機台新增欄位 tool（台積機台代碼，例如 RFMX04、QFMX02），可在 EBO 頁編輯，顯示在機台卡片；日報自動整併除了 EBO#n／MR n，也認得 RFMXnn／QFMXnn |
 
 資料：F20 MR1＝RFMX01、MR3＝RFMX02、MR4＝RFMX03、MR6＝RFMX04；F22 MR5＝QFMX01、MR7＝QFMX02；F22 MR2 客戶尚未給代碼。
+
+## v2.14.2：有勾選 EBO 機台的日報也自動整併（2026-12-29）
+
+| 檔案 | 修改內容 |
+|---|---|
+| js/ebo.js | 原本有勾選機台的日報不做自動整併，導致只勾機台、沒改 Current status 時，處理事項沒有進 EBO。改為一律整併：先套用勾選的欄位，再把處理事項的「YYYY.MM.DD 內容」行加進 Current status（相同內容不重複） |

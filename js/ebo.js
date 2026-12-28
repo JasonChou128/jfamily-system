@@ -129,7 +129,8 @@ export const eboForm = {
 
 // ═════════════ v2.14.0 日報自動整併 ═════════════
 // 工程師沒勾 EBO 機台時，從「處理事項」裡寫到 EBO#n／MR n 的行，自動整理成「YYYY.MM.DD 內容」加到該機台 Current status（依日期插入，同一張日報修改時取代原本那行）
-// EBO#n＝MR n，或台積機台代碼（tool 欄，例如 RFMX04）；只對應日報案場所屬廠區的機台；有勾選的機台以勾選內容為準；沒寫機台號的行不處理
+// v2.14.2：有勾選機台的日報也整併（加在勾選內容之後）
+// EBO#n＝MR n，或台積機台代碼（tool 欄，例如 RFMX04）；只對應日報案場所屬廠區的機台；沒寫機台號的行不處理
 const ROBOT_RE = /(?:EBO|MR)\s*(?:Nr\.?|No\.?)?\s*#?\s*(\d{1,3})/gi;
 // v2.14.1：台積機台代碼（ebo/robots/{rid}/tool，例如 RFMX04、QFMX02）也能對應
 const TOOL_RE = /\b([RQ]FMX\d{2,3})\b/gi;
@@ -166,10 +167,10 @@ function autoMerge(rec, month, id, userName, ups, codes) {
   const by = autoLines(rec, robots);
   // 先清掉這張日報以前整併過、這次已不再提到的機台
   robots.forEach(([rid, r]) => { const old = r.auto && r.auto[key]; if (!old) return;
-    if (by[rid] && !ticked[rid]) return;
-    ups[`robots/${rid}/status`] = mergeStatus(r.status, '', old).split('\n').filter(Boolean).join('\n'); ups[`robots/${rid}/auto/${key}`] = null; });
+    if (by[rid]) return;
+    ups[`robots/${rid}/status`] = mergeStatus(ups[`robots/${rid}/status`] ?? r.status, '', old).split('\n').filter(Boolean).join('\n'); ups[`robots/${rid}/auto/${key}`] = null; });
   Object.entries(by).forEach(([rid, bodies]) => {
-    const r = E.robots[rid]; if (!r || ticked[rid]) return;
+    const r = E.robots[rid]; if (!r) return;
     const line = `${dateTag(rec.date)} ${bodies.join('; ')}`, old = r.auto && r.auto[key];
     const st = mergeStatus(ups[`robots/${rid}/status`] ?? r.status, line, old);
     if (st === r.status && old === line) return;
