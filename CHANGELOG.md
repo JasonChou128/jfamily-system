@@ -561,3 +561,11 @@ Boss 12/26 決定：只適用台積電；系統自動判定；預設 2000 元，
 | js/ebo.js | 只對應日報案場所屬廠區的機台（F14 的 MR9 不會被當成 F20 MR 9）。日報存檔後，「處理事項」中寫到 EBO#n／MR n 的行，若該機台沒有勾選 EBO 區塊，自動整理成「YYYY.MM.DD 內容1; 內容2」加入該機台 Current status（依日期插入；同一張日報修改時取代原本那行、不再提到時移除）。EBO#n＝MR n。同時寫 ebo/robots/{rid}/auto/{月份_日報id} 追蹤、ebo/hist 留修改紀錄（src: report-auto，可還原）、upd 標 auto。有勾選的機台以勾選內容為準；沒寫機台號的行不處理。中文內容沿用原本 24PC 翻譯流程 |
 
 上線後一次補整併 2026-12-10～12-29 的台積電日報。
+
+## v2.14.1：EBO 機台加「台積機台代碼」（2026-12-29）
+
+| 檔案 | 修改內容 |
+|---|---|
+| js/ebo.js | 機台新增欄位 tool（台積機台代碼，例如 RFMX04、QFMX02），可在 EBO 頁編輯，顯示在機台卡片；日報自動整併除了 EBO#n／MR n，也認得 RFMXnn／QFMXnn |
+
+資料：F20 MR1＝RFMX01、MR3＝RFMX02、MR4＝RFMX03、MR6＝RFMX04；F22 MR5＝QFMX01、MR7＝QFMX02；F22 MR2 客戶尚未給代碼。

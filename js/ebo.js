@@ -13,8 +13,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const $ = id => document.getElementById(id);
 const first = n => String(n || '').trim().split(/\s+/)[0];
 const toast = m => { let t = $('ebToast'); if (!t) { t = document.createElement('div'); t.id = 'ebToast'; t.className = 'dr-toast'; document.body.appendChild(t); } t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); };
-const LABEL = { cs: '充電站', hsfm: 'HSFM 連線', nav: '導航設定', rackR: 'Rack Bins 完成', rackT: 'Rack Bins 總數', lpR: 'Loadports 完成', lpT: 'Loadports 總數', t72: '72h 測試', wk8: '8 週運轉（週）', health: '狀態燈號', status: '目前狀態', next: '下一步', issues: '問題', sn: 'SN', type: '機型', delivery: '交機（預計）', owner: 'Owner', fab: 'Fab', mr: 'AGV / MR' };
-const LABEL_EN = { cs: 'Charging Station', hsfm: 'HSFM Connection', nav: 'Navigation Setup', rackR: 'Rack Bins ready', rackT: 'Rack Bins total', lpR: 'Loadports ready', lpT: 'Loadports total', t72: '72h Test', wk8: '8-Week Run (weeks)', health: 'Health', status: 'Current Status', next: 'Next Action', issues: 'Issues', sn: 'SN', type: 'AGV Type', delivery: 'Delivery (plan)', owner: 'Owner', fab: 'Fab', mr: 'AGV / MR' };
+const LABEL = { cs: '充電站', hsfm: 'HSFM 連線', nav: '導航設定', rackR: 'Rack Bins 完成', rackT: 'Rack Bins 總數', lpR: 'Loadports 完成', lpT: 'Loadports 總數', t72: '72h 測試', wk8: '8 週運轉（週）', health: '狀態燈號', status: '目前狀態', next: '下一步', issues: '問題', sn: 'SN', tool: '台積機台代碼', type: '機型', delivery: '交機（預計）', owner: 'Owner', fab: 'Fab', mr: 'AGV / MR' };
+const LABEL_EN = { cs: 'Charging Station', hsfm: 'HSFM Connection', nav: 'Navigation Setup', rackR: 'Rack Bins ready', rackT: 'Rack Bins total', lpR: 'Loadports ready', lpT: 'Loadports total', t72: '72h Test', wk8: '8-Week Run (weeks)', health: 'Health', status: 'Current Status', next: 'Next Action', issues: 'Issues', sn: 'SN', tool: 'TSMC Tool ID', type: 'AGV Type', delivery: 'Delivery (plan)', owner: 'Owner', fab: 'Fab', mr: 'AGV / MR' };
 // 合作夥伴（Fabmatics）看英文介面
 const T = (zh, en) => (isPartner(me) ? en : zh);
 const LB = k => (isPartner(me) ? LABEL_EN : LABEL)[k];
@@ -129,19 +129,24 @@ export const eboForm = {
 
 // ═════════════ v2.14.0 日報自動整併 ═════════════
 // 工程師沒勾 EBO 機台時，從「處理事項」裡寫到 EBO#n／MR n 的行，自動整理成「YYYY.MM.DD 內容」加到該機台 Current status（依日期插入，同一張日報修改時取代原本那行）
-// EBO#n＝MR n，只對應日報案場所屬廠區的機台；有勾選的機台以勾選內容為準；沒寫機台號的行不處理
+// EBO#n＝MR n，或台積機台代碼（tool 欄，例如 RFMX04）；只對應日報案場所屬廠區的機台；有勾選的機台以勾選內容為準；沒寫機台號的行不處理
 const ROBOT_RE = /(?:EBO|MR)\s*(?:Nr\.?|No\.?)?\s*#?\s*(\d{1,3})/gi;
+// v2.14.1：台積機台代碼（ebo/robots/{rid}/tool，例如 RFMX04、QFMX02）也能對應
+const TOOL_RE = /\b([RQ]FMX\d{2,3})\b/gi;
 const mrNo = r => { const m = String((r && r.mr) || '').match(/(\d+)/); return m ? +m[1] : null; };
-export function autoLines(rec) {
+// robots：[[rid, r], …]（已限定日報案場所屬廠區）；回傳 { rid: [內容…] }
+export function autoLines(rec, robots) {
   const by = {};
   (rec.items || []).forEach(line => {
     const t = String(line || '').trim(); if (!t) return;
-    const nums = [...new Set([...t.matchAll(ROBOT_RE)].map(m => +m[1]))]; if (!nums.length) return;
-    const body = t.replace(ROBOT_RE, ' ').replace(/#+/g, ' ').replace(/^(?:[\s,，、;；:：&＆\-–—]|and\b|與|和|及|跟)+/i, '').replace(/\s*[,，、]\s*(?=[,，、]|$)/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[。.]$/, '');
+    const nums = [...t.matchAll(ROBOT_RE)].map(m => +m[1]), tools = [...t.matchAll(TOOL_RE)].map(m => m[1].toUpperCase());
+    const rids = [...new Set(robots.filter(([, r]) => nums.includes(mrNo(r)) || (r.tool && tools.includes(String(r.tool).toUpperCase()))).map(([rid]) => rid))];
+    if (!rids.length) return;
+    const body = t.replace(ROBOT_RE, ' ').replace(TOOL_RE, ' ').replace(/#+/g, ' ').replace(/^(?:[\s,，、;；:：&＆\-–—/()（）]|and\b|與|和|及|跟)+/i, '').replace(/\s*[,，、]\s*(?=[,，、]|$)/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[。.]$/, '');
     if (!body) return;
-    nums.forEach(n => { (by[n] = by[n] || []).push(body); });
+    rids.forEach(rid => { (by[rid] = by[rid] || []).push(body); });
   });
-  return by;   // { 機台號: [內容…] }
+  return by;
 }
 const dateTag = d => String(d || '').replace(/-/g, '.');
 const lineDate = l => { const m = String(l).match(/^(\d{4})[.\/-]\s?(\d{1,2})[.\/-]\s?(\d{1,2})/); return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : ''; };
@@ -155,16 +160,16 @@ export function mergeStatus(status, line, oldLine) {
 }
 function autoMerge(rec, month, id, userName, ups, codes) {
   if (!rec || rec.kind === 'office') return;
-  const by = autoLines(rec), key = `${month}_${id}`, ticked = rec.ebo || {};
+  const key = `${month}_${id}`, ticked = rec.ebo || {};
   // 只對應這張日報案場所屬廠區的機台（例如 F14 的 MR9 不會被當成 F20 MR 9）
   const robots = Object.entries(E.robots || {}).filter(([, r]) => (codes || []).includes(r.fab));
+  const by = autoLines(rec, robots);
   // 先清掉這張日報以前整併過、這次已不再提到的機台
   robots.forEach(([rid, r]) => { const old = r.auto && r.auto[key]; if (!old) return;
-    const n = mrNo(r); if (by[n] && !ticked[rid]) return;
+    if (by[rid] && !ticked[rid]) return;
     ups[`robots/${rid}/status`] = mergeStatus(r.status, '', old).split('\n').filter(Boolean).join('\n'); ups[`robots/${rid}/auto/${key}`] = null; });
-  Object.entries(by).forEach(([n, bodies]) => {
-    const hit = robots.find(([, r]) => mrNo(r) === +n); if (!hit) return;
-    const [rid, r] = hit; if (ticked[rid]) return;
+  Object.entries(by).forEach(([rid, bodies]) => {
+    const r = E.robots[rid]; if (!r || ticked[rid]) return;
     const line = `${dateTag(rec.date)} ${bodies.join('; ')}`, old = r.auto && r.auto[key];
     const st = mergeStatus(ups[`robots/${rid}/status`] ?? r.status, line, old);
     if (st === r.status && old === line) return;
@@ -212,13 +217,13 @@ function robotCard(r, can) {
   const fab = fabData(), tk = ticketIds(r).map(id => { const it = (fab.items || {})[id]; return `<a class="eb-tk" href="${linkOf({ id })}" target="_blank" rel="noopener noreferrer">${it ? ballDot(it) : ''}#${esc(id)}</a>`; }).join('');
   const tx = f => { const en = C.enText(r, f), raw = r[f] || ''; if (!raw) return '<span class="dr-hint">—</span>'; return en === null ? `<span class="eb-zh">${esc(raw)}</span><span class="eb-warn">${T('待翻譯', 'translation pending')}</span>` : `${esc(en)}${C.hasCJK(raw) && !isPartner(me) ? `<div class="eb-orig">${esc(raw)}</div>` : ''}`; };
   if (can && editRid === r.rid) return `<div class="eb-card edit" data-rid="${esc(r.rid)}"><div class="eb-grid">
-      ${['fab', 'mr', 'sn', 'type', 'delivery', 'owner'].map(k => `<label>${LB(k)}<input class="dr-in" data-eb-f="${k}" value="${esc(r[k] || '')}"></label>`).join('')}</div>
+      ${['fab', 'mr', 'tool', 'sn', 'type', 'delivery', 'owner'].map(k => `<label>${LB(k)}<input class="dr-in" data-eb-f="${k}" value="${esc(r[k] || '')}"></label>`).join('')}</div>
       ${robotFields(r)}
       <div class="eb-grid">${C.TEXT_FIELDS.map(f => `<label class="eb-tl eb-enw" data-en-wrap="${f}" ${C.hasCJK(r[f]) ? '' : 'hidden'}>↳ ${LB(f)}${T('：上方中文的英文翻譯（匯出用，可修改）', ': English translation of the Chinese text above (used for export)')}<textarea class="dr-in" rows="2" data-eb-en="${f}">${esc(C.hasCJK(r[f]) ? (C.enText(r, f) ?? '') : '')}</textarea></label>`).join('')}</div>
       <div class="dr-actions"><button class="btn btn-primary btn-sm" data-eb="saveRobot">${T('儲存', 'Save')}</button><button class="btn btn-ghost btn-sm" data-eb="cancelRobot">${T('取消', 'Cancel')}</button><button class="btn btn-danger btn-sm" data-eb="delRobot">${T('刪除機台', 'Delete robot')}</button></div>
       <div class="eb-hist" id="ebHist-${esc(r.rid)}"><span class="dr-hint">${T('載入修改紀錄…', 'Loading history…')}</span></div></div>`;
   return `<div class="eb-card" data-rid="${esc(r.rid)}">
-    <div class="eb-top"><b>${esc(r.mr)}</b><span class="eb-h ${healthCls(r.health)}">${esc(r.health || '—')}</span><span class="dr-hint">${esc(r.type || '')}${r.sn && r.sn !== 'tbd' ? ' · SN ' + esc(r.sn) : ''} · ${esc(r.delivery || '')}</span>${tk}
+    <div class="eb-top"><b>${esc(r.mr)}</b><span class="eb-h ${healthCls(r.health)}">${esc(r.health || '—')}</span><span class="dr-hint">${r.tool ? esc(r.tool) + ' · ' : ''}${esc(r.type || '')}${r.sn && r.sn !== 'tbd' ? ' · SN ' + esc(r.sn) : ''} · ${esc(r.delivery || '')}</span>${tk}
       ${can ? `<button class="btn btn-ghost btn-sm" data-eb="editRobot">${T('編輯', 'Edit')}</button>` : ''}</div>
     <div class="eb-steps">${['cs', 'hsfm', 'nav'].map(k => `<span class="eb-st ${stepCls(r[k])}">${LB(k)}: ${esc(r[k] || '—')}</span>`).join('')}
       <span class="eb-st">Rack ${esc(r.rackR ?? '–')}/${esc(r.rackT ?? '–')}</span><span class="eb-st">LP ${esc(r.lpR ?? '–')}/${esc(r.lpT ?? '–')}</span>
