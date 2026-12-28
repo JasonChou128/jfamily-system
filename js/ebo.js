@@ -122,9 +122,57 @@ export const eboForm = {
       if (keys.length > 1) ups[`hist/${rid}/${newHid()}`] = { ...histOf('report', r, keys), by: rec.uid, byName: userName || '' };
       ups[`robots/${rid}/upd`] = { at: rec.updatedAt, by: rec.uid, byName: userName || '', date: rec.date, rep: `${month}/${id}` };
     });
+    autoMerge(rec, month, id, userName, ups);
     if (Object.keys(ups).length) await update(ref(db, 'ebo'), ups);
   },
 };
+
+// ═════════════ v2.14.0 日報自動整併 ═════════════
+// 工程師沒勾 EBO 機台時，從「處理事項」裡寫到 EBO#n／MR n 的行，自動整理成「YYYY.MM.DD 內容」加到該機台 Current status（依日期插入，同一張日報修改時取代原本那行）
+// EBO#n＝MR n（全廠編號不重複）；有勾選的機台以勾選內容為準；沒寫機台號的行不處理
+const ROBOT_RE = /(?:EBO|MR)\s*(?:Nr\.?|No\.?)?\s*#?\s*(\d{1,3})/gi;
+const mrNo = r => { const m = String((r && r.mr) || '').match(/(\d+)/); return m ? +m[1] : null; };
+export function autoLines(rec) {
+  const by = {};
+  (rec.items || []).forEach(line => {
+    const t = String(line || '').trim(); if (!t) return;
+    const nums = [...new Set([...t.matchAll(ROBOT_RE)].map(m => +m[1]))]; if (!nums.length) return;
+    const body = t.replace(ROBOT_RE, ' ').replace(/^[\s,，、;；:：&＆和及\-–—]+/, '').replace(/\s*[,，、]\s*(?=[,，、]|$)/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[。.]$/, '');
+    if (!body) return;
+    nums.forEach(n => { (by[n] = by[n] || []).push(body); });
+  });
+  return by;   // { 機台號: [內容…] }
+}
+const dateTag = d => String(d || '').replace(/-/g, '.');
+const lineDate = l => { const m = String(l).match(/^(\d{4})[.\/-]\s?(\d{1,2})[.\/-]\s?(\d{1,2})/); return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : ''; };
+export function mergeStatus(status, line, oldLine) {
+  let ls = String(status || '').split('\n').filter(x => x.trim() !== '');
+  if (oldLine) ls = ls.filter(x => x !== oldLine);
+  if (ls.includes(line)) return ls.join('\n');
+  const d = lineDate(line); let at = ls.length;
+  for (let i = 0; i < ls.length; i++) { const ld = lineDate(ls[i]); if (ld && ld > d) { at = i; break; } }
+  ls.splice(at, 0, line); return ls.join('\n');
+}
+function autoMerge(rec, month, id, userName, ups) {
+  if (!rec || rec.kind === 'office') return;
+  const by = autoLines(rec), key = `${month}_${id}`, ticked = rec.ebo || {};
+  const robots = Object.entries(E.robots || {});
+  // 先清掉這張日報以前整併過、這次已不再提到的機台
+  robots.forEach(([rid, r]) => { const old = r.auto && r.auto[key]; if (!old) return;
+    const n = mrNo(r); if (by[n] && !ticked[rid]) return;
+    ups[`robots/${rid}/status`] = mergeStatus(r.status, '', old).split('\n').filter(Boolean).join('\n'); ups[`robots/${rid}/auto/${key}`] = null; });
+  Object.entries(by).forEach(([n, bodies]) => {
+    const hit = robots.find(([, r]) => mrNo(r) === +n); if (!hit) return;
+    const [rid, r] = hit; if (ticked[rid]) return;
+    const line = `${dateTag(rec.date)} ${bodies.join('; ')}`, old = r.auto && r.auto[key];
+    const st = mergeStatus(ups[`robots/${rid}/status`] ?? r.status, line, old);
+    if (st === r.status && old === line) return;
+    ups[`robots/${rid}/status`] = st; ups[`robots/${rid}/auto/${key}`] = line;
+    ups[`hist/${rid}/${newHid()}`] = { ...histOf('report-auto', r, ['status', 'upd']), by: rec.uid, byName: userName || '' };
+    if (C.isNewer(r.upd, rec.date, rec.updatedAt)) ups[`robots/${rid}/upd`] = { at: rec.updatedAt, by: rec.uid, byName: userName || '', date: rec.date, rep: `${month}/${id}`, auto: true };
+  });
+}
+export const eboAutoMerge = autoMerge;   // 給一次性補資料使用
 
 // ═════════════ EBO 頁面 ═════════════
 function bindEbo() {
