@@ -153,6 +153,7 @@ const dateTag = d => String(d || '').replace(/-/g, '.');
 const lineDate = l => { const m = String(l).match(/^(\d{4})[.\/-]\s?(\d{1,2})[.\/-]\s?(\d{1,2})/); return m ? `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}` : ''; };
 export function mergeStatus(status, line, oldLine) {
   let ls = String(status || '').split('\n').filter(x => x.trim() !== '');
+  if (line && oldLine === line && ls.includes(line)) return ls.join('\n');   // 內容沒變就不動（避免同日多行互換順序）
   if (oldLine) ls = ls.filter(x => x !== oldLine);
   if (ls.includes(line)) return ls.join('\n');
   const d = lineDate(line); let at = ls.length;
