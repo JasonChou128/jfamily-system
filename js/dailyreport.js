@@ -15,14 +15,7 @@ const DEFAULTS = {
     tn: { name: '南部辦公室', xls: 'GBG南部辦公室', addr: '741臺南市善化區蓮潭里陽光南一路1巷66號' },
   },
 };
-// 公司「客戶服務日報表」Google 表單（預先填入連結）。表單欄位若被重建，需更新以下編號
-const GFORM = {
-  url: 'https://docs.google.com/forms/d/e/1FAIpQLSdJmwpN4YI_mFD7mMpTUxKzpPHIUhdboWw7qQUIN9UqT7RSNQ/viewform',
-  date: 'entry.1692184938', who: 'entry.1138657570', scope: 'entry.2137328229', place: 'entry.1936715460',
-  equip: 'entry.513482749', problem: 'entry.1241252801', work: 'entry.124862251', due: 'entry.423160338',
-  names: ['Jason', 'Roy', 'Evin', 'Ken', 'Kai', 'Rex'],   // 預設值；管理頁可維護（settings/gformNames）
-};
-const gformNames = () => (Array.isArray(settings.gformNames) && settings.gformNames.length ? settings.gformNames : GFORM.names);
+// v2.14.3：公司「客戶服務日報表」Google 表單已停用（Boss 12/29：不用再填公司日報），相關按鈕與設定移除；資料庫 settings/gformNames、users/*/formName 保留不刪
 // Google Routes API 金鑰：v1.7.2 起改存於資料庫 settings/gmapsKey，由管理頁設定，程式碼不再包含金鑰
 const gmapsKey = () => String(settings.gmapsKey || '').trim();
 const EXP_CATS = ['停車費', '住宿費', '運費', '餐費', '公共交通運輸費', '五金', '零件/耗材', '其他'];
@@ -176,7 +169,7 @@ function buildPanels() {
     <div id="drSecOffice" hidden>
       <div class="dr-sec">內勤</div>
       <div class="dr-grid"><div class="form-group"><label>辦公室</label><select id="drOfficeSel"></select></div></div>
-      <div class="dr-hint">內勤不需填客戶、案場、產品與路線，也不需交公司日報表；處理事項可簡單記錄或留空。</div>
+      <div class="dr-hint">內勤不需填客戶、案場、產品與路線；處理事項可簡單記錄或留空。</div>
     </div>
     <div id="drSecCase">
     <div class="dr-sec">案件</div>
@@ -291,7 +284,7 @@ function buildPanels() {
     <div class="modal-title">日報已儲存</div>
     <p class="dr-hint" style="margin-bottom:10px">以下文字與群組格式相同，可直接複製貼到 LINE。</p>
     <pre class="dr-line" id="drLineText"></pre>
-    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('drLineModal')">關閉</button><a class="btn btn-ghost" id="drGform" target="_blank" rel="noopener" style="text-decoration:none">填寫公司日報表</a><button class="btn btn-primary" id="drCopy">複製文字</button></div>
+    <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('drLineModal')">關閉</button><button class="btn btn-primary" id="drCopy">複製文字</button></div>
   </div></div>`;
 
   $('panel-track').innerHTML = `
@@ -358,7 +351,7 @@ function buildPanels() {
   </div>
   <div class="card" id="drCardMembers" hidden>
     <div class="card-title"><span>👤 日報成員設定</span></div>
-    <p class="dr-hint" style="margin-bottom:12px">中文姓名印在油資報表的申請人欄；所屬辦公室是路線起點的預設值；公司日報表填表人是開啟公司 Google 表單時自動選取的名字。</p>
+    <p class="dr-hint" style="margin-bottom:12px">中文姓名印在油資報表的申請人欄；所屬辦公室是路線起點的預設值。</p>
     <div class="dr-gnames">
       <div class="form-group" style="flex:1;margin:0"><label>未填提醒起算日（此日之前的空白日不提醒，建議設為正式啟用日）</label><input type="date" class="dr-in" id="drRemindFrom"></div>
       <button class="btn btn-primary btn-sm" id="drRemindSave">儲存起算日</button>
@@ -387,11 +380,7 @@ function buildPanels() {
       <div class="form-group" style="margin:0"><label>門檻以上加（公里）</label><input type="number" min="0" step="0.5" class="dr-in" id="drMileL"></div>
       <button class="btn btn-primary btn-sm" id="drMileSave">儲存里程緩衝</button>
     </div>
-    <div class="dr-gnames">
-      <div class="form-group" style="flex:1;margin:0"><label>公司日報表填表人名單（需與 Google 表單選項完全相同，以逗號分隔）</label><input class="dr-in" id="drGNames"></div>
-      <button class="btn btn-primary btn-sm" id="drGNamesSave">儲存名單</button>
-    </div>
-    <table class="data-table"><thead><tr><th>成員</th><th>中文姓名</th><th>所屬辦公室</th><th>預設起點</th><th>公司日報表填表人</th><th></th></tr></thead><tbody id="drMembers"></tbody></table>
+    <table class="data-table"><thead><tr><th>成員</th><th>中文姓名</th><th>所屬辦公室</th><th>預設起點</th><th></th></tr></thead><tbody id="drMembers"></tbody></table>
   </div>`;
 
   bindForm();
@@ -839,33 +828,8 @@ function lineText(r) {
     `工作時間：${r.start}~${r.end}${r.overnight ? '（隔日）' : ''}\n交通時間：${r.travel || 0}h\n處理事項：\n` +
     ((r.items || []).length ? (r.items || []).map((x, i) => `${i + 1}. ${itemLabel(r, i)}`).join('\n') : '（無）') + `\n支出：${sum}${notes.length ? '（' + notes.join('、') + '）' : ''}`;
 }
-function scopeOf(prodName) {
-  if (/FMX/i.test(prodName || '')) return '半導體';
-  if (/海辰|中和|kWh/i.test(prodName || '')) return '能源';
-  return '其他';
-}
-function gformUrl(r) {
-  const prod = r.prod ? nm('products', r.prod) : '';
-  const items = r.items || [];
-  const q = new URLSearchParams({ usp: 'pp_url' });
-  q.set(GFORM.date, r.date);
-  const who = users[r.uid] && users[r.uid].formName;
-  if (who) q.set(GFORM.who, who);
-  q.set(GFORM.scope, scopeOf(prod));
-  q.set(GFORM.place, `${nm('customers', r.cust)}_${nm('sites', r.site)}`);
-  if (prod) q.set(GFORM.equip, prod);
-  q.set(GFORM.problem, items.map((x, i) => itemLabel(r, i)).join('；'));
-  q.set(GFORM.work, items.map((x, i) => `${i + 1}. ${itemLabel(r, i)}`).join('\n'));
-  const dues = items.map((x, i) => [i, (r.itemMeta || [])[i]]).filter(([, m2]) => m2 && m2.st === 'open' && !m2.closedAt)
-    .map(([i, m2]) => `第${i + 1}項 ${m2.due ? m2.due.replace(/-/g, '/') : '未定'}`);
-  if (dues.length) q.set(GFORM.due, dues.join('；'));
-  return `${GFORM.url}?${q.toString()}`;
-}
 function showLine(r) {
   $('drLineText').textContent = lineText(r);
-  const a = $('drGform');
-  a.href = gformUrl(r);
-  a.style.display = r.uid === me.uid && !isOfficeR(r) ? '' : 'none';
   $('drLineModal').classList.add('open');
 }
 
@@ -1032,7 +996,7 @@ function renderList() {
       <div class="dr-hint">最後修改：${esc(new Date(r.updatedAt).toLocaleString('zh-TW'))}（${esc(userName(r.updatedBy))}）</div>
       <div class="dr-actions">
         ${mine ? `<button class="btn btn-ghost btn-sm" data-edit="${m}|${id}">修改</button>` : ''}
-        <button class="btn btn-ghost btn-sm" data-copy="${m}|${id}">LINE 文字／公司日報表</button>
+        <button class="btn btn-ghost btn-sm" data-copy="${m}|${id}">LINE 文字</button>
         ${!isOfficeR(r) && (mine || isMgr()) ? `<button class="btn btn-ghost btn-sm" data-sr="${m}|${id}">Service Report</button>` : ''}
         ${mine ? `<button class="btn btn-danger btn-sm" data-rm="${m}|${id}">刪除</button>` : ''}
       </div></div>`;
@@ -1806,8 +1770,6 @@ async function deleteMaster(coll, id) {
 }
 function renderMembers() {
   const tb = $('drMembers'); if (!tb || !isAdmin()) return;
-  const gi = $('drGNames');
-  if (gi && document.activeElement !== gi) gi.value = gformNames().join(', ');
   const rfi = $('drRemindFrom');
   if (rfi && document.activeElement !== rfi) rfi.value = settings.remindFrom || '';
   const wt = $('drWeeklyTo');
@@ -1860,11 +1822,6 @@ function renderMembers() {
       if (!gmapsKey() || !confirm('確定清除 Google 金鑰？清除後自動計算公里將無法使用。')) return;
       try { await set(ref(db, 'settings/gmapsKey'), ''); toast('金鑰已清除'); } catch (er) { toast('清除失敗：' + er.message); }
     };
-    $('drGNamesSave').onclick = async () => {
-      const list = [...new Set($('drGNames').value.split(/[,，、\n]/).map(x => x.trim()).filter(Boolean))];
-      if (!list.length) { toast('名單不能為空'); return; }
-      try { await set(ref(db, 'settings/gformNames'), list); toast('名單已儲存'); } catch (er) { toast('儲存失敗：' + er.message); }
-    };
   }
   const o = offices();
   tb.innerHTML = Object.entries(users).filter(([, u]) => u.role === 'admin' || u.role === 'eng').map(([uid, u]) => `<tr>
@@ -1873,7 +1830,6 @@ function renderMembers() {
     <td><select class="dr-in" data-office-of="${uid}">${Object.entries(o).map(([k, x]) => `<option value="${k}" ${(u.office || 'tf') === k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
     <td><select class="dr-in" data-origin-of="${uid}"><option value="">依所屬辦公室</option><option value="custom" ${u.defaultOrigin === 'custom' ? 'selected' : ''}>自訂地點（例如住家附近）</option>${Object.entries(o).map(([k, x]) => `<option value="office:${k}" ${u.defaultOrigin === 'office:' + k ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${Object.entries(master.sites).filter(([id, x]) => x.active !== false || u.defaultOrigin === 'site:' + id).sort((a, b) => (nm('customers', a[1].cust) + a[1].name).localeCompare(nm('customers', b[1].cust) + b[1].name, 'zh-Hant')).map(([id, x]) => `<option value="site:${id}" ${u.defaultOrigin === 'site:' + id ? 'selected' : ''}>${esc(nm('customers', x.cust))}／${esc(x.name)}</option>`).join('')}</select>
       <div data-origin-custom="${uid}" ${u.defaultOrigin === 'custom' ? '' : 'hidden'} style="margin-top:6px;display:flex;flex-direction:column;gap:6px"><input class="dr-in" data-oname="${uid}" placeholder="簡稱，例如 高雄住家" value="${esc(u.originName || '')}"><input class="dr-in" data-oaddr="${uid}" placeholder="地址：建議填路口或地標" value="${esc(u.originAddr || '')}"></div></td>
-    <td><select class="dr-in" data-form-of="${uid}"><option value="">（不帶入）</option>${[...new Set([...gformNames(), ...(u.formName ? [u.formName] : [])])].map(n => `<option ${u.formName === n ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
     <td><button class="btn btn-primary btn-sm" data-save-member="${uid}">儲存</button></td></tr>`).join('');
   if (!renderMembers.bound) {
     renderMembers.bound = true;
@@ -1882,11 +1838,10 @@ function renderMembers() {
       const b = e.target.closest('[data-save-member]'); if (!b) return;
       const uid = b.dataset.saveMember;
       const cname = tb.querySelector(`[data-cname="${uid}"]`).value.trim(), office = tb.querySelector(`[data-office-of="${uid}"]`).value;
-      const formName = tb.querySelector(`[data-form-of="${uid}"]`).value;
       const defaultOrigin = tb.querySelector(`[data-origin-of="${uid}"]`).value;
       const originName = tb.querySelector(`[data-oname="${uid}"]`).value.trim(), originAddr = tb.querySelector(`[data-oaddr="${uid}"]`).value.trim();
       if (defaultOrigin === 'custom' && !originName) { toast('自訂地點請填簡稱'); return; }
-      try { await update(ref(db, `users/${uid}`), { cname, office, formName, defaultOrigin, originName, originAddr }); toast('已儲存'); } catch (er) { toast('儲存失敗：' + er.message); }
+      try { await update(ref(db, `users/${uid}`), { cname, office, defaultOrigin, originName, originAddr }); toast('已儲存'); } catch (er) { toast('儲存失敗：' + er.message); }
     });
   }
 }
