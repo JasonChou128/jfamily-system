@@ -396,7 +396,7 @@ function setupV2() {
   close.onclick = () => { formCard.hidden = true; addBtn.textContent = ADDTXT; }; fTitle.appendChild(close);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
   if (boss) $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); showTab(v2Tab); renderSum(); };
-  sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+  sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === 'otsum') otSummary(); else go(b.dataset.go); });
   if (!boss) v2View = me.uid;
   v2Tab = lsGet(TABKEY) || 'leave'; applyV2();
 }
@@ -433,7 +433,7 @@ async function renderSum() {
     const sent = pc._sent ? '已寄出' : prev.to < A.OT_START ? '—' : td > prev.to ? '待寄' : '—';
     const html0 = (tot, unp) => sc('待核准假單', pend.length + ' 張', pend.length ? (canApprove ? '點擊前往核准' : '主管核准') : '目前沒有', 'leave:abList:pending', pend.length > 0)
       + sc('今日請假', offN.length ? esc(offN.slice(0, 2).join('、')) + (offN.length > 2 ? ` 等 ${offN.length} 人` : '') : '無', fmtD(td), 'leave:abList:')
-      + sc('本期加班（全員）', tot, unp ? `${unp} 人有未選` : cyc.label, 'ot:abOt', unp > 0)
+      + sc('本期加班（全員）', tot, unp ? `${unp} 人有未選・點擊看摘要` : `${cyc.label}・點擊看摘要`, 'otsum', unp > 0)
       + sc('上期加班單', sent, prev.to < A.OT_START ? '' : `${prev.label}・${fmtD(sendDay).slice(5)} 自動寄`, 'mgr:abCyc', sent === '待寄');
     $('abSum').innerHTML = html0('…', 0);
     let tot = 0, unp = 0;
@@ -450,4 +450,23 @@ async function renderSum() {
     try { const v = await X.otView(uid, cyc), comp = Math.round((v.T.comp.earned - v.T.comp.used) * 10) / 10;
       if (tok === sumTok) $('abSum').innerHTML = html0(comp + ' h', v.T.unpicked); } catch {}
   }
+}
+
+// v2.16.2：主管點「本期加班（全員）」跳出全員摘要（未選日期一次看完）
+async function otSummary() {
+  const td = today(), P = A.cycleOf(td < A.OT_START ? A.OT_START : td), X = ctx();
+  $('abMailTitle').textContent = `⏱ 本期加班摘要（${P.label}）`;
+  $('abMailBody').innerHTML = '<p class="dr-hint">計算中…</p>'; $('abMailModal').classList.add('open');
+  const rows = [];
+  for (const [uid] of members()) { const v = await X.otView(uid, P); rows.push({ uid, v, un: v.rows.filter(r => !r.pick) }); }
+  rows.sort((a, b) => b.un.length - a.un.length || b.v.T.total - a.v.T.total);
+  const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+  $('abMailBody').innerHTML = `<div style="overflow-x:auto"><table class="data-table ab-tbl"><thead><tr><th>姓名</th><th>加班(h)</th><th>加權</th><th>台積進場</th><th>未選加班費／補休</th><th></th></tr></thead><tbody>
+  ${rows.map(({ uid, v, un }) => `<tr><td>${esc(uname(uid))}</td><td>${v.T.total}${v.T.total > A.OT_CAP ? ' <span class="ab-tag r">超過46h</span>' : ''}</td><td>${v.T.weighted}</td><td>${v.T.D || ''}</td>
+    <td style="white-space:normal">${un.length ? `<span class="ab-tag y">${un.length} 天</span> ${un.map(r => `${md(r.date)}（${r.ot}h）`).join('、')}` : (v.T.total ? '<span class="ab-tag g">都選好了</span>' : '')}</td>
+    <td>${v.T.total ? `<button class="btn btn-ghost btn-sm" data-ab-otgo="${uid}">看明細</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+  <p class="dr-hint" style="margin-top:8px">未選的日期到期末視為加班費。點「看明細」跳到該員加班表。</p>`;
+  $('abMailBody').querySelectorAll('[data-ab-otgo]').forEach(b => b.onclick = () => {
+    window.closeModal('abMailModal'); $('abOtMode').value = 'cycle'; $('abOtMode').onchange(); $('abOtCyc').value = P.key; $('abOtWho').value = b.dataset.abOtgo; loadOt(); go('ot:abOt');
+  });
 }
