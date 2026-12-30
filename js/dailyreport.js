@@ -1296,13 +1296,14 @@ function renderDash() {
       const c = e.target.closest('[data-close]'); if (c) { setClosed(c.dataset.close, true); return; }
       const g = e.target.closest('[data-go]'); if (g) window.switchTab(g.dataset.go, document.querySelector(`.nav-tab[data-tab="${g.dataset.go}"]`));
     });
-    box.addEventListener('change', e => { if (e.target.id === 'drDashMonth') { dashPrev = e.target.value === 'prev'; renderDash(); } });
+    box.addEventListener('click', e => { const b = e.target.closest('[data-mnav]'); if (!b) return; dashOff = Math.max(-1, Math.min(1, dashOff + +b.dataset.mnav)); watchMonth(dashMonth()); renderDash(); });   // v2.15.0 ◀ ▶ 上月／本月／下月
   }
 }
 // ═════════════ v2.6 戰情總覽 ═════════════
-let dashPrev = false;
+let dashOff = 0;   // -1 上月、0 本月、1 下月
 const prevMonth = () => ym(addDays(today().slice(0, 8) + '01', -1));
-const dashMonth = () => dashPrev ? prevMonth() : ym(today());
+const shiftMonth = (m, n) => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const dashMonth = () => shiftMonth(ym(today()), dashOff);
 const PAL = ['#4C8DF6', '#3FB68B', '#E8C14A', '#B07CF0', '#F08A3C', '#5BC0DE', '#E5484D', '#8C96A8'];
 const heatColor = h => h > 12 ? '#F08A3C' : h > 10 ? '#E8C14A' : h > 8 ? '#3FB68B' : '#1F4A3C';
 const mono = s => `<span class="wr-mono">${s}</span>`;
@@ -1318,8 +1319,8 @@ function spark(vals, color) {
 }
 const pctDelta = (a, b) => !b ? '' : `${a >= b ? '▲' : '▼'} ${Math.abs(Math.round((a - b) / b * 100))}%　較上月`;
 function monthSelect() {
-  const pm = prevMonth(), cm = ym(today());
-  return `<select class="dr-in wr-sel" id="drDashMonth" aria-label="統計月份"><option value="cur" ${dashPrev ? '' : 'selected'}>本月（${+cm.slice(5)} 月）</option><option value="prev" ${dashPrev ? 'selected' : ''}>上月（${+pm.slice(5)} 月）</option></select>`;
+  const m = dashMonth(), lab = ['上月', '本月', '下月'][dashOff + 1];
+  return `<span class="wr-mnav" aria-label="統計月份"><button class="btn btn-ghost btn-sm" data-mnav="-1" ${dashOff <= -1 ? 'disabled' : ''} title="上一個月">◀</button><b>${+m.slice(0, 4)}/${+m.slice(5)} 月<small>${lab}</small></b><button class="btn btn-ghost btn-sm" data-mnav="1" ${dashOff >= 1 ? 'disabled' : ''} title="下一個月">▶</button></span>`;
 }
 function trendSeries(key, sub) {   // 近 6 個月；本月與上月用即時資料，其餘用 PC 每晚統計
   const cm = ym(today()), out = [];

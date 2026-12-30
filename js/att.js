@@ -17,7 +17,7 @@ const WK = '日一二三四五六';
 
 let me = null, users = {}, cal = { holidays: {}, workdays: {}, closures: {} }, B = { staff: {}, leaves: {}, ot: {}, mail: null, cycles: {} }, mirror = {};
 let customers = null;   // master/customers；null＝尚未讀到（先不判斷台積）
-let started = false, otView = null, boss = false;
+let started = false, otView = null, boss = false, canApprove = false;   // boss＝可看全部與管理（主管或 attMgr）；canApprove＝只有主管能核准／退回
 
 const tierNum = uid => { const u = users[uid] || {}, t = Number(u.tier); return t >= 1 && t <= 4 ? t : (u.role === 'admin' ? 4 : 1); };
 // 差勤名單：工程師與主管；助理（等級 2、3）暫不使用
@@ -38,7 +38,8 @@ const isWorkdayFor = (uid, s0) => { if (!isWorkday(s0)) return false; const c = 
 const curYear = () => Math.max(A.FIRST_YEAR, A.attYearOf(today()));
 
 export function startAtt(user) {
-  me = user; boss = Number(user.tier) === 4 || (user.role === 'admin' && !user.tier);
+  me = user; canApprove = Number(user.tier) === 4 || (user.role === 'admin' && !user.tier);
+  boss = canApprove || user.attMgr === true;   // v2.15.0：Phyllis 等差勤管理者（users/{uid}/attMgr）
   if (started) return; started = true;
   injectUi();
   onValue(ref(db, 'users'), s => { users = s.val() || {}; renderAll(); });
@@ -223,13 +224,14 @@ function renderList() {
   $('abList').innerHTML = `<div style="overflow-x:auto"><table class="data-table ab-tbl"><thead><tr><th>申請</th><th>請假人</th><th>假別</th><th>期間</th><th>時數</th><th>類型</th><th>狀態</th><th></th></tr></thead><tbody>${ls.map(l => `<tr>
     <td>${A.dstr(new Date(l.createdAt)).replace(/-/g, '/')}</td><td>${esc(uname(l.uid))}</td><td>${esc(l.type)}</td><td>${fmtDT(l.start)}–${fmtDT(l.end)}</td><td>${l.hours}</td><td>${A.KIND_LABEL[l.kind]}</td>
     <td><span class="ab-tag ${tagc[l.st] || ''}">${A.STATUS_LABEL[l.st]}</span>${l.st === 'pending' ? `<div class="dr-hint">逾時自動寄出：${new Date(l.autoAt).toLocaleString('zh-TW', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>` : ''}</td>
-    <td class="ab-row">${l.st === 'pending' && boss ? `<button class="btn btn-primary btn-sm" data-ab-act="approve" data-id="${l.id}" data-uid="${l.uid}">核准</button><button class="btn btn-ghost btn-sm" data-ab-act="return" data-id="${l.id}" data-uid="${l.uid}">退回協商</button>` : ''}
+    <td class="ab-row">${l.st === 'pending' && canApprove ? `<button class="btn btn-primary btn-sm" data-ab-act="approve" data-id="${l.id}" data-uid="${l.uid}">核准</button><button class="btn btn-ghost btn-sm" data-ab-act="return" data-id="${l.id}" data-uid="${l.uid}">退回協商</button>` : ''}
       <button class="btn btn-ghost btn-sm" data-ab-act="mail" data-id="${l.id}" data-uid="${l.uid}">信件</button>${!['cancelled', 'returned'].includes(l.st) && (boss || l.start.slice(0, 10) > today()) ? `<button class="btn btn-ghost btn-sm" data-ab-act="cancel" data-id="${l.id}" data-uid="${l.uid}">取消</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   $('abList').querySelectorAll('[data-ab-act]').forEach(b => b.onclick = () => act(b.dataset.abAct, b.dataset.id));
 }
 async function act(a, id) {
   const L = leaves().find(x => x.id === id); if (!L) return;
   if (a === 'mail') return showMail(L, L.st === 'pending' ? 'ask' : L.st === 'returned' ? 'return' : L.st === 'cancelled' ? 'cancel' : L.st === 'auto' ? 'auto' : 'send');
+  if ((a === 'approve' || a === 'return') && !canApprove) { alert('只有主管能核准或退回假單'); return; }
   const st = { approve: 'approved', return: 'returned', cancel: 'cancelled' }[a];
   const was = L.st, sent = ['sent', 'approved', 'auto'].includes(was);
   if (a === 'cancel' && !confirm(`取消 ${cn(L.uid)} ${L.type} ${fmtDT(L.start)}～${fmtDT(L.end)}？${sent ? '\n已通知過的假單，系統會再寄一封取消通知。' : ''}`)) return;

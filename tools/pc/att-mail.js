@@ -80,11 +80,16 @@ async function main() {
       if (o.type === 'leave') {
         const L = leavesList.find(l => l.id === o.leaveId && l.uid === o.uid);
         if (!L) { log(`略過：找不到假單 ${o.uid}/${o.leaveId}`); ups[`att/outbox/${oid}`] = null; continue; }
-        if (o.by !== bossUid && o.by !== L.uid) { log(`略過：佇列 ${oid} 不是本人或主管送出`); ups[`att/outbox/${oid}`] = null; continue; }
+        // v2.15.0：差勤管理者（users/{uid}/attMgr，例如 Phyllis）可代填與取消；不能核准或退回，所以「寄出」只限已生效的假單
+        const isMgr = !!(users[o.by] && users[o.by].attMgr === true);
+        const lst = L.status || L.st;
+        const okMgr = isMgr && o.mode !== 'return' && (o.mode !== 'send' || ['sent', 'approved', 'auto'].includes(lst));
+        if (o.by !== bossUid && o.by !== L.uid && !okMgr) { log(`略過：佇列 ${oid} 不是本人或主管送出`); ups[`att/outbox/${oid}`] = null; continue; }
         const info = { who: X.cn(L.uid), selfEmail: email(L.uid), agentName: L.agent ? X.cn(L.agent) : '', to: M.to, cc: M.cc, bossEmail: email(bossUid), autoAtText: L.autoAt ? new Date(L.autoAt).toLocaleString('zh-TW', { hour12: false }) : '' };
         const m = A.composeMail(L, o.mode, info);
         await send(m, ['send', 'auto'].includes(o.mode) ? [await cardFile(L.uid, L)] : []);
       } else if (o.type === 'ot') {
+        if (o.by !== bossUid && !(users[o.by] && users[o.by].attMgr === true)) { log(`略過：加班單佇列 ${oid} 不是主管或差勤管理者送出`); ups[`att/outbox/${oid}`] = null; continue; }
         await sendCycle(o.key, true);
       }
       ups[`att/outbox/${oid}`] = null;

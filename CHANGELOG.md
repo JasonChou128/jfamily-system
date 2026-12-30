@@ -581,3 +581,13 @@ Boss 12/26 決定：只適用台積電；系統自動判定；預設 2000 元，
 | 檔案 | 修改內容 |
 |---|---|
 | js/dailyreport.js | 公司已不需另填「客戶服務日報表」Google 表單：移除日報儲存後視窗的「填寫公司日報表」按鈕、成員設定的「公司日報表填表人名單」與「公司日報表填表人」欄、內勤提示中的公司日報表字樣；日報列表按鈕改為「LINE 文字」。資料庫 settings/gformNames、users/*/formName 保留不刪 |
+
+## v2.15.0：差勤管理者（Phyllis）、總覽月份切換（2026-12-30）
+
+| 檔案 | 修改內容 |
+|---|---|
+| database.rules.json | 新增差勤管理者（users/{uid}/attMgr === true）：可讀 att 全部；可寫 staff、mail、cycles、ot、pending、outbox（by 須為本人）；可寫假單但不能把狀態改成 approved 或 returned（核准、退回只限主管）。users 自寫規則加保護 attMgr（本人不能自行開啟） |
+| js/att.js | boss（看全部與管理）與 canApprove（核准、退回）分開；attMgr 使用者看到主管版差勤頁，但沒有核准／退回按鈕 |
+| index.html | attMgr 使用者也載入差勤頁；att.js 版本參數改為 2.15.0 |
+| tools/pc/att-mail.js | 寄信佇列接受差勤管理者送出的代填、取消；管理者送出的「寄出」只限已生效假單，「退回」不接受；加班單佇列（type ot）只接受主管或差勤管理者（原本工程師也能排入，順便補上） |
+| js/dailyreport.js、css/style.css | 總覽月份從「本月／上月」下拉改為 ◀ 月份 ▶，可切換上月、本月、下月（下月只會有預排的休假與停班） |
