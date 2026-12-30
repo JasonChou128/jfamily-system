@@ -5,8 +5,8 @@
 // 請假自 2027/1/1 起、加班自 2026/12/25 起；差勤年度為前一年 12/25 至當年 12/24（2027 為 1/1～12/24）
 import { db, today } from './config.js';
 import { ref, get, set, push, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import * as A from './att-core.js?v=2.13.0';
-import * as XL from './att-xlsx.js?v=2.13.0';
+import * as A from './att-core.js?v=2.17.0';
+import * as XL from './att-xlsx.js?v=2.17.0';
 
 const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
 const $ = id => document.getElementById(id);
@@ -94,7 +94,7 @@ function injectUi() {
     <div class="form-group" id="abOtCycBox"><label>週期</label><select class="dr-in" id="abOtCyc"></select></div><div class="form-group" id="abOtFromBox" hidden><label>起始日</label><input class="dr-in" type="date" id="abOtFrom"></div><div class="form-group" id="abOtToBox" hidden><label>結束日</label><input class="dr-in" type="date" id="abOtTo"></div></div>
     <div id="abOt"><p class="dr-hint">讀取中…</p></div></div>
   ${boss ? `<div class="card"><div class="card-title"><span>📋 加班週期確認（寄給管理部）</span><span class="ab-row"><select class="dr-in" id="abCycKey" style="width:auto"></select><button class="btn btn-primary btn-sm" id="abCycSend">寄出本期加班單</button></span></div>
-    <p class="dr-hint" style="margin-bottom:8px">每期 24 日結束後，25 日會寄提醒給您；27 日 08:00 系統自動把本期加班單寄給管理部（未確認者在信中標示「主管未確認」）。本期結束後才能確認；也可以全部確認後提前寄出。12 月期另附年度特休結算。</p><div id="abCyc"></div></div>
+    <p class="dr-hint" style="margin-bottom:8px">每期 24 日結束後，25 日會寄提醒給您；27 日 08:00 系統自動把本期加班單寄給管理部（未確認者在信中標示「主管未確認」）。本期結束後才能確認；也可以全部確認後提前寄出。1 月期（12/25～1/24）另附上一年度特休結算。</p><div id="abCyc"></div></div>
   <div class="card"><div class="card-title"><span>📧 請假通知收件人</span><button class="btn btn-primary btn-sm" id="abMailSave">儲存收件人</button></div>
     <div class="form-group"><label>收件人（請假者本人會自動加入；多位以逗號分隔）</label><input class="dr-in" id="abMailTo"></div>
     <div class="form-group"><label>副本</label><input class="dr-in" id="abMailCc"></div>
@@ -327,7 +327,7 @@ async function sendCycle() {
   if (today() <= P.to) return alert(`本期到 ${fmtD(P.to)} 才結束，結束後才能寄出。`);
   const cy = (B.cycles || {})[key] || {};
   if (cy._sent && !confirm('本期已經寄出過，確定要再寄一次？')) return;
-  if (!confirm(`把 ${P.label} 的加班單寄給管理部？${key.endsWith('-12') ? '\n12 月期會一併附上年度特休結算。' : ''}`)) return;
+  if (!confirm(`把 ${P.label} 的加班單寄給管理部？${key.endsWith('-01') && +key.slice(0, 4) - 1 >= A.FIRST_YEAR ? `\n1 月期會一併附上 ${+key.slice(0, 4) - 1} 年度特休結算。` : ''}`)) return;
   try { await queue({ type: 'ot', key }); await set(ref(db, `att/cycles/${key}/_queued`), Date.now()); alert('已排入寄送，幾分鐘內寄出。'); } catch (e) { alert('失敗：' + (e.message || e)); }
 }
 

@@ -2,7 +2,7 @@
 // J Family v2.12 — 差勤寄信與自動處理（24 小時 PC，每 5 分鐘由 run-att.bat 執行）
 // 1. 寄出 att/outbox 佇列：請假通知（附個人年度假卡）、待核准、退回協商、取消、加班單
 // 2. 事前假單逾時（att/pending 的 autoAt 已到）→ 標記「主管未核」、同步休假登記、寄出通知
-// 3. 每月 25 日 08:00 提醒主管確認上一期加班；27 日 08:00 自動把加班單寄給管理部（12 月期附年度特休結算，並寄個人結算通知）
+// 3. 每月 25 日 08:00 提醒主管確認上一期加班；27 日 08:00 自動把加班單寄給管理部（1 月期附上一年度特休結算，並寄個人結算通知；v2.17.0 起差勤年度為曆年）
 // 4. 11/1、12/1 08:00 寄特休與補休餘額提醒給每位同仁（副本主管）
 // 需要：att-core.mjs、att-xlsx.mjs（與網站 js/att-core.js、js/att-xlsx.js 內容相同）、digest.config.json 的 SMTP 設定
 // 用法：node att-mail.js [--dry]   --dry 只列出要做的事，不寄信、不寫資料庫
@@ -102,20 +102,20 @@ async function main() {
 
   // ── 3. 加班週期 ──
   async function sendCycle(key, manual) {
-    const P = A.cycleByKey(key), cy = (att.cycles || {})[key] || {}, Y = A.attYearOf(P.to);
+    const P = A.cycleByKey(key), cy = (att.cycles || {})[key] || {}, Y = A.attYearOf(P.from);   // v2.17.0 曆年制：1 月期（12/25～1/24）含 12/31 年度終結，附上一年度特休結算
     const views = []; for (const uid of members) { const v = await X.otView(uid, P); if (v.rows.length || v.T.comp.convH) views.push(v); }
     const unconf = members.filter(uid => !(cy[uid] && cy[uid].confirmedAt));
     const files = [];
     files.push({ filename: `${P.from.replace(/-/g, '')}-${P.to.replace(/-/g, '')}_加班單_售後服務部.xlsx`, content: await xbuf(wb => { if (!views.length) { const ws = wb.addWorksheet('加班單'); ws.getCell(1, 1).value = `${P.label} 無人加班`; } views.forEach(v => XL.buildOtSheet(wb, X, v, X.cn(v.uid))); }) });
-    const yearEnd = key.endsWith('-12');
+    const yearEnd = key.endsWith('-01') && Y >= A.FIRST_YEAR;
     if (yearEnd) files.push({ filename: `${Y}_特休結算_售後服務部.xlsx`, content: await xbuf(wb => XL.buildSettleSheet(wb, X, members, Y)) });
     const lines = views.map(v => `${X.cn(v.uid)}：加班 ${v.T.total} 小時，加權時數 ${v.T.weighted}${v.T.D ? `，台積電假日進場 ${v.T.D} 次（${v.T.tsmcH.join('、')} 小時，每次 2000 元與時數×2×時薪取高）` : ''}${v.T.comp.convH ? `，未休補休轉加班費 ${v.T.comp.convH} 小時` : ''}${unconf.includes(v.uid) ? '（主管未確認）' : ''}`);
     await send({ to: M.to, cc: M.cc, subject: `【J Family】加班單 ${P.label}${yearEnd ? '＋年度特休結算' : ''}`,
-      text: [`本期（${P.label}）加班單如附件，每人一個工作表；請依各工作表填入時薪即可算出加班費。`, '', ...(lines.length ? lines : ['本期無人加班。']), '', yearEnd ? `另附 ${Y} 差勤年度（${A.attYear(Y).label}）特休結算：未休時數 × 月薪 ÷ 30 ÷ 8，請於 1 月 5 日發給。` : '', '本信由 J Family 差勤系統自動寄出。'].filter(x => x !== null).join('\n') }, files);
+      text: [`本期（${P.label}）加班單如附件，每人一個工作表；請依各工作表填入時薪即可算出加班費。`, '', ...(lines.length ? lines : ['本期無人加班。']), '', yearEnd ? `另附 ${Y} 差勤年度（${A.attYear(Y).label}）特休結算：未休時數 × 月薪 ÷ 30 ÷ 8，請依公司薪資作業發給。` : '', '本信由 J Family 差勤系統自動寄出。'].filter(x => x !== null).join('\n') }, files);
     if (yearEnd) for (const uid of members) {
       const b = X.balances(uid, Y); if (!X.hireOf(uid) || !email(uid)) continue;
       await send({ to: [email(uid)], cc: [email(bossUid)], subject: `【J Family】${Y} 年度特休結算通知（${X.cn(uid)}）`,
-        text: `${X.cn(uid)} 您好：\n\n${Y} 差勤年度（${A.attYear(Y).label}）特休：核給 ${b.ent.hours} 小時，已休 ${b.used['特休'] || 0} 小時，未休 ${Math.max(0, b.annual)} 小時。\n未休時數將依勞動基準法第 38 條折發工資，於 1 月 5 日隨薪資發給。\n新年度特休已依年資更新，請到 J Family「差勤」頁籤查看。\n\n本信由 J Family 差勤系統自動寄出，作為書面通知。` });
+        text: `${X.cn(uid)} 您好：\n\n${Y} 差勤年度（${A.attYear(Y).label}）特休：核給 ${b.ent.hours} 小時，已休 ${b.used['特休'] || 0} 小時，未休 ${Math.max(0, b.annual)} 小時。\n未休時數將依勞動基準法第 38 條折發工資，依公司薪資作業發給。\n新年度特休已依年資更新，請到 J Family「差勤」頁籤查看。\n\n本信由 J Family 差勤系統自動寄出，作為書面通知。` });
     }
     ups[`att/cycles/${key}/_sent`] = Date.now(); ups[`att/cycles/${key}/_queued`] = null; state['s27_' + key] = 1; state['r25_' + key] = 1;
     log(`${manual ? '手動' : '自動'}寄出加班單 ${P.label}，${views.length} 人有加班${unconf.length ? `，主管未確認 ${unconf.length} 人` : ''}`);

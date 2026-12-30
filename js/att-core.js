@@ -48,20 +48,14 @@ export function entitleRange(hire, from, to, skipSixBefore = '') {
 // 曆年（1/1–12/31）
 export const entitle = (hire, Y) => entitleRange(hire, `${Y}-01-01`, `${Y}-12-31`);
 
-// ── 差勤年度（2026-12 決議，方案 B）──
-// 加班自 2026/12/25 起算（第一期 12/25～1/24）；請假自 2027/1/1 起計入。
-// 差勤年度＝前一年 12/25～當年 12/24，與加班週期一致；過渡年 2027 為 1/1～12/24，特休給足 2027 曆年額度（不少於法定）。
+// ── 差勤年度（2026-12-31 Boss 決定改為曆年制，與公司特休一致）──
+// 加班自 2026/12/25 起算（週期 25 日～隔月 24 日，不受年度影響）；請假自 2027/1/1 起計入。
+// 差勤年度＝每年 1/1～12/31（特休、假卡、年度結算都依曆年）。
 export const OT_START = '2026-12-25', LEAVE_START = '2027-01-01', FIRST_YEAR = 2027;
-export function attYear(Y) {
-  if (Y <= FIRST_YEAR) return { Y, from: LEAVE_START, to: `${FIRST_YEAR}-12-24`, label: `${FIRST_YEAR}/01/01～${FIRST_YEAR}/12/24` };
-  return { Y, from: `${Y - 1}-12-25`, to: `${Y}-12-24`, label: `${Y - 1}/12/25～${Y}/12/24` };
-}
-export const attYearOf = date => { const y = +date.slice(0, 4); return date.slice(5) >= '12-25' ? y + 1 : y; };
-// 差勤年度的特休額度
-export function entitleYear(hire, Y) {
-  if (Y <= FIRST_YEAR) return entitle(hire, FIRST_YEAR);                     // 過渡年：給足曆年額度
-  const P = attYear(Y); return entitleRange(hire, P.from, P.to, Y === FIRST_YEAR + 1 ? `${FIRST_YEAR + 1}-01-01` : '');
-}
+export function attYear(Y) { return { Y, from: `${Y}-01-01`, to: `${Y}-12-31`, label: `${Y}/01/01～${Y}/12/31` }; }
+export const attYearOf = date => +date.slice(0, 4);
+// 差勤年度的特休額度（曆年，各年資區段依天數比例折算）
+export const entitleYear = (hire, Y) => entitle(hire, Y);
 
 // ── 請假時數：依辦公室上班時間、扣午休、只算工作日 ──
 export function leaveHours(start, end, office, isWorkday) {
