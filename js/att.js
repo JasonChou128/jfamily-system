@@ -365,7 +365,7 @@ const V2KEY = 'jf_att_v2', TABKEY = 'jf_att_tab';
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let v2 = false, v2Tab = 'leave', v2View = 'mgr', sumTimer = 0, sumTok = 0;
-function sumSoon() { if (!v2) return; clearTimeout(sumTimer); sumTimer = setTimeout(renderSum, 350); }
+function sumSoon() { if (!v2) return; if ($('abV2View') && $('abV2View').options.length <= 1) fillViewSel(); clearTimeout(sumTimer); sumTimer = setTimeout(renderSum, 350); }
 function setupV2() {
   const st = document.createElement('style');
   st.textContent = `.ab-v2bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-6px 0 12px;font-size:13px}
