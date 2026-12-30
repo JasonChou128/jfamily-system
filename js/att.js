@@ -396,7 +396,7 @@ function setupV2() {
   close.onclick = () => { formCard.hidden = true; addBtn.textContent = ADDTXT; }; fTitle.appendChild(close);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
   if (boss) $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); showTab(v2Tab); renderSum(); };
-  sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === 'otsum') otSummary(); else go(b.dataset.go); });
+  sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.dataset.go === 'otsum') otSummary(); else if (b.dataset.go === 'leavesum') leaveSummary(); else go(b.dataset.go); });
   if (!boss) v2View = me.uid;
   v2Tab = lsGet(TABKEY) || 'leave'; applyV2();
 }
@@ -427,12 +427,12 @@ async function renderSum() {
   if (v2View === 'mgr') {
     const pend = L.filter(l => l.st === 'pending');
     const off = L.filter(l => A.COUNTED(l.st) && l.start.slice(0, 10) <= td && l.end.slice(0, 10) >= td);
-    const offN = [...new Set(off.map(l => uname(l.uid)))];
+    const offN = [...new Set(off.map(l => uname(l.uid)).concat(Object.values(mirror || {}).filter(m => m && !m.att && m.uid && m.from <= td && m.to >= td).map(m => uname(m.uid))))];
     const prev = A.cycleByKey((() => { const d = new Date(+cyc.key.slice(0, 4), +cyc.key.slice(5) - 2, 1); return `${d.getFullYear()}-${A.pad(d.getMonth() + 1)}`; })());
     const pc = (B.cycles || {})[prev.key] || {}, sendDay = A.addDays(prev.to, 3);
     const sent = pc._sent ? '已寄出' : prev.to < A.OT_START ? '—' : td > prev.to ? '待寄' : '—';
     const html0 = (tot, unp) => sc('待核准假單', pend.length + ' 張', pend.length ? (canApprove ? '點擊前往核准' : '主管核准') : '目前沒有', 'leave:abList:pending', pend.length > 0)
-      + sc('今日請假', offN.length ? esc(offN.slice(0, 2).join('、')) + (offN.length > 2 ? ` 等 ${offN.length} 人` : '') : '無', fmtD(td), 'leave:abList:')
+      + sc('今日請假', offN.length ? esc(offN.slice(0, 2).join('、')) + (offN.length > 2 ? ` 等 ${offN.length} 人` : '') : '無', `${fmtD(td)}・點擊看近期`, 'leavesum')
       + sc('本期加班（全員）', tot, unp ? `${unp} 人有未選・點擊看摘要` : `${cyc.label}・點擊看摘要`, 'otsum', unp > 0)
       + sc('上期加班單', sent, prev.to < A.OT_START ? '' : `${prev.label}・${fmtD(sendDay).slice(5)} 自動寄`, 'mgr:abCyc', sent === '待寄');
     $('abSum').innerHTML = html0('…', 0);
@@ -469,4 +469,23 @@ async function otSummary() {
   $('abMailBody').querySelectorAll('[data-ab-otgo]').forEach(b => b.onclick = () => {
     window.closeModal('abMailModal'); $('abOtMode').value = 'cycle'; $('abOtMode').onchange(); $('abOtCyc').value = P.key; $('abOtWho').value = b.dataset.abOtgo; loadOt(); go('ot:abOt');
   });
+}
+
+// v2.16.3：主管點「今日請假」跳出今天與未來 7 天的請假摘要
+function leaveSummary() {
+  const td = today(), end = A.addDays(td, 7), L = leaves().filter(l => A.COUNTED(l.st) && l.end.slice(0, 10) >= td && l.start.slice(0, 10) <= end)
+    .sort((a, b) => a.start.localeCompare(b.start) || uname(a.uid).localeCompare(uname(b.uid)));
+  const tagc = { pending: 'y', auto: 'r', approved: 'g', sent: 'g' };
+  const row = l => `<tr><td>${esc(uname(l.uid))}</td><td>${officeName(l.uid)}</td><td>${esc(l.type)}</td><td>${l.st === 'old' ? `${fmtD(l.start).slice(5)}${l.end.slice(0, 10) !== l.start.slice(0, 10) ? '–' + fmtD(l.end).slice(5) : ''}` : `${fmtDT(l.start)}–${fmtDT(l.end)}`}</td><td>${l.hours}</td><td><span class="ab-tag ${tagc[l.st] || ''}">${l.st === 'old' ? '舊系統登記' : A.STATUS_LABEL[l.st]}</span></td><td>${l.agent ? esc(uname(l.agent)) : ''}</td></tr>`;
+  // 2026 年舊「休假登記」（leave 節點、沒有 att 欄位）也一起列出
+  Object.values(mirror || {}).filter(m => m && !m.att && m.uid && m.from && m.to >= td && m.from <= end).forEach(m => L.push({ uid: m.uid, type: m.note || '休假', start: m.from + 'T', end: m.to + 'T', hours: '', st: 'old', agent: '' }));
+  L.sort((a, b) => a.start.localeCompare(b.start) || uname(a.uid).localeCompare(uname(b.uid)));
+  const today_ = L.filter(l => l.start.slice(0, 10) <= td), next = L.filter(l => l.start.slice(0, 10) > td);
+  const tbl = (ls, empty) => ls.length ? `<div style="overflow-x:auto"><table class="data-table ab-tbl"><thead><tr><th>姓名</th><th>辦公室</th><th>假別</th><th>期間</th><th>時數</th><th>狀態</th><th>代理人</th></tr></thead><tbody>${ls.map(row).join('')}</tbody></table></div>` : `<p class="dr-hint">${empty}</p>`;
+  $('abMailTitle').textContent = `🏖 請假摘要（${fmtD(td)} 起 7 天）`;
+  $('abMailBody').innerHTML = `<div style="font-weight:600;margin:4px 0 6px">今天（${fmtD(td).slice(5)}）</div>${tbl(today_, '今天沒有人請假')}
+    <div style="font-weight:600;margin:14px 0 6px">未來 7 天（到 ${fmtD(end).slice(5)}）</div>${tbl(next, '未來 7 天沒有請假')}
+    <div class="ab-row" style="margin-top:10px;justify-content:space-between"><span class="dr-hint">不含已退回、已取消的假單。</span><button class="btn btn-ghost btn-sm" id="abLeaveAll">看全部假單</button></div>`;
+  $('abMailModal').classList.add('open');
+  $('abLeaveAll').onclick = () => { window.closeModal('abMailModal'); go('leave:abList:'); };
 }
