@@ -74,7 +74,7 @@ function injectUi() {
   const p = document.createElement('div'); p.className = 'panel'; p.id = 'panel-att';
   document.getElementById('panel-admin').parentNode.appendChild(p);
   p.innerHTML = `
-  <div class="ab-note">🗓 <b>差勤系統</b>：請假自 2027/1/1 起、加班自 2026/12/25 起由本系統計算。送出假單後，系統會自動寄信通知（事前請假經主管核准後寄出）。${boss ? '' : '加班時數依日報計算，請在下方「加班」選擇加班費或補休，選定後不能更改。'}</div>
+  <div class="ab-note">🗓 <b>差勤系統</b>：請假自 2027/1/1 起、加班自 2026/12/25 起由本系統計算。送出假單後，系統會自動寄信通知（事前請假經主管核准後寄出）。${boss ? '' : '加班時數依日報計算，請在「加班」分頁選擇加班費或補休，選定後不能更改。'}</div>
   <div class="ab-bad" id="abErr" hidden></div>
   <div class="card"><div class="card-title"><span>📝 請假單</span>${boss ? '<span class="dr-hint">主管可代同仁填寫</span>' : ''}</div>
     <div class="dr-grid"><div class="form-group" ${boss ? '' : 'hidden'}><label>請假人</label><select class="dr-in" id="abWho"></select></div><div class="form-group"><label>假別</label><select class="dr-in" id="abType">${A.TYPES.map(t => `<option>${t}</option>`).join('')}</select></div>
@@ -124,7 +124,7 @@ function injectUi() {
   $('abWho').addEventListener('change', () => { const d1 = ($('abStart').value || '').slice(0, 10), d2 = ($('abEnd').value || '').slice(0, 10); if (d1 && isDefaultTimes()) setTimes(d1, d2, 'day'); });
   const first = A.addDays(today(), 1) < A.LEAVE_START ? A.LEAVE_START : A.addDays(today(), 1);
   quick('day', isWorkday(first) ? first : nextWorkday(first));
-  if (boss) setupV2();
+  setupV2();
 }
 const nextWorkday = d => { for (let i = 0; i < 14 && !isWorkday(d); i++) d = A.addDays(d, 1); return d; };
 
@@ -360,13 +360,15 @@ async function exportOt() {
   await download(wb, `${otView.P.from.replace(/-/g, '')}-${otView.P.to.replace(/-/g, '')}_加班單_${cn(otView.uid)}.xlsx`);
 }
 
-// ── v2.16.0-beta：新版面試用（只有主管／差勤管理者看得到開關；工程師維持舊版面） ──
-const V2KEY = 'jf_att_v2', TABKEY = 'jf_att_tab';
+// ── v2.16.0：差勤新版面（摘要卡＋請假／加班／管理分頁；工程師沒有管理分頁） ──
+const TABKEY = 'jf_att_tab';
+
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-let v2 = false, v2Tab = 'leave', v2View = 'mgr', sumTimer = 0, sumTok = 0;
-function sumSoon() { if (!v2) return; if ($('abV2View') && $('abV2View').options.length <= 1) fillViewSel(); clearTimeout(sumTimer); sumTimer = setTimeout(renderSum, 350); }
+let ADDTXT = '＋ 請假', v2 = true, v2Tab = 'leave', v2View = 'mgr', sumTimer = 0, sumTok = 0;
+function sumSoon() { if (!v2) return; if (boss && $('abV2View') && $('abV2View').options.length <= 1) fillViewSel(); clearTimeout(sumTimer); sumTimer = setTimeout(renderSum, 350); }
 function setupV2() {
+  if (boss) ADDTXT = '＋ 請假／代請';
   const st = document.createElement('style');
   st.textContent = `.ab-v2bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-6px 0 12px;font-size:13px}
 .ab-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}@media(max-width:700px){.ab-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -377,34 +379,29 @@ function setupV2() {
   document.head.appendChild(st);
   const P = $('panel-att'), note = P.querySelector('.ab-note');
   const bar = document.createElement('div'); bar.className = 'ab-v2bar';
-  bar.innerHTML = `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="abV2"> 🧪 試用新版面</label>
-    <span id="abV2ViewBox" hidden>｜摘要卡預覽：<select class="dr-in" id="abV2View" style="width:auto;display:inline-block"><option value="mgr">管理者</option></select></span>`;
-  note.after(bar);
-  const sum = document.createElement('div'); sum.className = 'ab-sum'; sum.id = 'abSum'; sum.hidden = true;
-  const tabs = document.createElement('div'); tabs.className = 'ab-tabs'; tabs.id = 'abTabs'; tabs.hidden = true;
+  bar.innerHTML = `<span id="abV2ViewBox">摘要卡預覽：<select class="dr-in" id="abV2View" style="width:auto;display:inline-block"><option value="mgr">管理者</option></select></span>`;
+  if (boss) note.after(bar);
+  const sum = document.createElement('div'); sum.className = 'ab-sum'; sum.id = 'abSum';
+  const tabs = document.createElement('div'); tabs.className = 'ab-tabs'; tabs.id = 'abTabs';
   tabs.innerHTML = '<button data-t="leave">請假</button><button data-t="ot">加班</button><button data-t="mgr">管理</button>';
   $('abErr').after(sum); sum.after(tabs);
-  const card = id => $(id).closest('.card');
+  const card = id => $(id) ? $(id).closest('.card') : null;
   const formCard = card('abSubmit');
   const map = [[formCard, 'leave'], [card('abList'), 'leave'], [card('abCard'), 'leave'], [card('abOt'), 'ot'], [card('abCyc'), 'mgr'], [card('abMailTo'), 'mgr'], [card('abStaff'), 'mgr']];
-  map.forEach(([c, t]) => c.dataset.abPane = t);
-  const addBtn = document.createElement('button'); addBtn.className = 'btn btn-primary btn-sm'; addBtn.id = 'abAddBtn'; addBtn.hidden = true; addBtn.textContent = '＋ 請假／代請';
+  map.forEach(([c, t]) => { if (c) c.dataset.abPane = t; });
+  const addBtn = document.createElement('button'); addBtn.className = 'btn btn-primary btn-sm'; addBtn.id = 'abAddBtn'; addBtn.textContent = ADDTXT;
   card('abList').querySelector('.card-title .ab-row').prepend(addBtn);
-  addBtn.onclick = () => { formCard.hidden = !formCard.hidden; addBtn.textContent = formCard.hidden ? '＋ 請假／代請' : '收起請假單'; if (!formCard.hidden) formCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const fTitle = formCard.querySelector('.card-title'); const close = document.createElement('button'); close.className = 'btn btn-ghost btn-sm'; close.textContent = '收起'; close.dataset.v2only = '1'; close.hidden = true;
-  close.onclick = () => { formCard.hidden = true; addBtn.textContent = '＋ 請假／代請'; }; fTitle.appendChild(close);
+  addBtn.onclick = () => { formCard.hidden = !formCard.hidden; addBtn.textContent = formCard.hidden ? ADDTXT : '收起請假單'; if (!formCard.hidden) formCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const fTitle = formCard.querySelector('.card-title'); const close = document.createElement('button'); close.className = 'btn btn-ghost btn-sm'; close.textContent = '收起'; 
+  close.onclick = () => { formCard.hidden = true; addBtn.textContent = ADDTXT; }; fTitle.appendChild(close);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
-  $('abV2').onchange = () => { lsSet(V2KEY, $('abV2').checked ? '1' : '0'); applyV2(); };
   $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); showTab(v2Tab); renderSum(); };
   sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
-  v2Tab = lsGet(TABKEY) || 'leave'; $('abV2').checked = lsGet(V2KEY) === '1'; applyV2();
+  if (!boss) v2View = me.uid;
+  v2Tab = lsGet(TABKEY) || 'leave'; applyV2();
 }
 function applyV2() {
-  v2 = $('abV2').checked; const P = $('panel-att');
-  $('abSum').hidden = !v2; $('abTabs').hidden = !v2; $('abAddBtn').hidden = !v2; $('abV2ViewBox').hidden = !v2;
-  P.querySelectorAll('[data-v2only]').forEach(x => x.hidden = !v2);
-  if (v2) { $('abSubmit').closest('.card').hidden = true; showTab(v2Tab); fillViewSel(); renderSum(); }
-  else { P.querySelectorAll('[data-ab-pane]').forEach(c => c.hidden = false); }
+  $('abSubmit').closest('.card').hidden = true; showTab(v2Tab); if (boss) fillViewSel(); renderSum();
 }
 function fillViewSel() {
   const el = $('abV2View'), cur = el.value || 'mgr';
