@@ -26,24 +26,22 @@ export const QUOTA_NOTE = {
 const addYM = (s0, y, m) => { const [Y, M, D] = s0.split('-').map(Number); const mm = M - 1 + m; const yy = Y + y + Math.floor(mm / 12); const m2 = ((mm % 12) + 12) % 12 + 1; const last = new Date(yy, m2, 0).getDate(); return `${yy}-${pad(m2)}-${pad(Math.min(D, last))}`; };
 const tierDays = yrs => yrs < 2 ? 7 : yrs < 3 ? 10 : yrs < 5 ? 14 : yrs < 10 ? 15 : Math.min(30, 15 + (yrs - 9));
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
-// 依期間 [from, to]（含）按年資比例試算特休；skipSixBefore：滿半年日早於此日則不再給（避免過渡年重複）
-export function entitleRange(hire, from, to, skipSixBefore = '') {
+// 依期間 [from, to]（含）按年資比例試算特休（v2.17.1 與公司「曆年制特休試算表」一致）：
+// 每段年資區間（滿半年～滿 1 年、滿 n 年～滿 n+1 年）各自依「落在期間內天數 ÷ 該區間實際總天數 × 法定天數」折算，
+// 全部加總 × 8 小時後無條件進位到整數小時。
+export function entitleRange(hire, from, to) {
   if (!hire) return { days: 0, hours: 0, why: '未設定到職日' };
-  const D0 = from, D1n = addDays(to, 1), N = daysBetween(D0, D1n);
+  const D0 = from, D1n = addDays(to, 1);
+  const segs = [[addYM(hire, 0, 6), addYM(hire, 1, 0), 3]];
+  for (let n = 1; n < 45; n++) segs.push([addYM(hire, n, 0), addYM(hire, n + 1, 0), tierDays(n)]);
   let tot = 0; const parts = [];
-  const six = addYM(hire, 0, 6);
-  if (six >= D0 && six < D1n && !(skipSixBefore && six < skipSixBefore)) { tot += 3; parts.push(`${six.slice(5).replace('-', '/')} 滿半年 3 天`); }
-  const pts = [D0];
-  for (let n = 1; n < 45; n++) { const a = addYM(hire, n, 0); if (a > D0 && a < D1n) pts.push(a); }
-  pts.push(D1n);
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    let yrs = +a.slice(0, 4) - +hire.slice(0, 4); if (a.slice(5) < hire.slice(5)) yrs--;
-    if (yrs < 1) continue;
-    const span = daysBetween(a, b), d = tierDays(yrs) * span / N; tot += d;
-    parts.push(span === N ? `${tierDays(yrs)} 天` : `${tierDays(yrs)} 天×${span}/${N}`);
+  for (const [a, b, days] of segs) {
+    const s0 = a > D0 ? a : D0, e0 = b < D1n ? b : D1n; if (s0 >= e0) continue;
+    const ov = daysBetween(s0, e0), N = daysBetween(a, b); tot += days * ov / N;
+    parts.push(ov === N ? `${days} 天` : `${days} 天×${ov}/${N}`);
   }
-  return { days: Math.round(tot * 100) / 100, hours: r1(tot * 8), why: parts.join('＋') || '未滿半年' };
+  const hours = tot > 0 ? Math.ceil(Math.round(tot * 8 * 1e6) / 1e6) : 0;
+  return { days: Math.round(hours / 8 * 100) / 100, hours, why: (parts.join('＋') || '未滿半年') + (hours ? '，合計無條件進位至整數小時' : '') };
 }
 // 曆年（1/1–12/31）
 export const entitle = (hire, Y) => entitleRange(hire, `${Y}-01-01`, `${Y}-12-31`);
