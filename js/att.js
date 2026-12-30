@@ -395,7 +395,7 @@ function setupV2() {
   const fTitle = formCard.querySelector('.card-title'); const close = document.createElement('button'); close.className = 'btn btn-ghost btn-sm'; close.textContent = '收起'; 
   close.onclick = () => { formCard.hidden = true; addBtn.textContent = ADDTXT; }; fTitle.appendChild(close);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
-  $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); showTab(v2Tab); renderSum(); };
+  if (boss) $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); showTab(v2Tab); renderSum(); };
   sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
   if (!boss) v2View = me.uid;
   v2Tab = lsGet(TABKEY) || 'leave'; applyV2();
