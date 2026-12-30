@@ -124,6 +124,7 @@ function injectUi() {
   $('abWho').addEventListener('change', () => { const d1 = ($('abStart').value || '').slice(0, 10), d2 = ($('abEnd').value || '').slice(0, 10); if (d1 && isDefaultTimes()) setTimes(d1, d2, 'day'); });
   const first = A.addDays(today(), 1) < A.LEAVE_START ? A.LEAVE_START : A.addDays(today(), 1);
   quick('day', isWorkday(first) ? first : nextWorkday(first));
+  if (boss) setupV2();
 }
 const nextWorkday = d => { for (let i = 0; i < 14 && !isWorkday(d); i++) d = A.addDays(d, 1); return d; };
 
@@ -137,7 +138,7 @@ function renderAll() {
   ['abWho', 'abCardWho', 'abOtWho'].forEach(id => fillSelect(id, true)); fillSelect('abAgent', false, true);
   renderForm(); renderList(); renderCard();
   if (boss) { renderStaff(); renderMailCfg(); }
-  recalc();
+  recalc(); sumSoon();
   { const t = [($('abStart').value || '').slice(11), ($('abEnd').value || '').slice(11)], oh = A.OFFICE_HOURS[office($('abWho').value)];
     if (oh && Object.values(A.OFFICE_HOURS).some(o => o.s === t[0] && o.e === t[1]) && (t[0] !== oh.s || t[1] !== oh.e)) setTimes($('abStart').value.slice(0, 10), $('abEnd').value.slice(0, 10), 'day'); }
 }
@@ -261,7 +262,7 @@ function renderCard() {
 const repLive = {};
 let repTimer = 0;
 // v2.12.9：任何資料（人員、行事曆、差勤、日報）到齊或變動時都重算加班表與週期確認；合併 0.3 秒內的多次觸發
-function recalc() { clearTimeout(repTimer); repTimer = setTimeout(() => { if ($('abOtWho') && $('abOtWho').value) loadOt(); if (boss) renderCycles(); }, 300); }
+function recalc() { clearTimeout(repTimer); repTimer = setTimeout(() => { if ($('abOtWho') && $('abOtWho').value) loadOt(); if (boss) renderCycles(); sumSoon(); }, 300); }
 const repChanged = recalc;
 function watchRep(k) {
   if (repLive[k]) return repLive[k].ready;
@@ -357,4 +358,99 @@ async function exportOt() {
   if (!otView) return alert('請先選擇人員與期間');
   await loadExcelJS(); const wb = new window.ExcelJS.Workbook(); XL.buildOtSheet(wb, ctx(), otView);
   await download(wb, `${otView.P.from.replace(/-/g, '')}-${otView.P.to.replace(/-/g, '')}_加班單_${cn(otView.uid)}.xlsx`);
+}
+
+// ── v2.16.0-beta：新版面試用（只有主管／差勤管理者看得到開關；工程師維持舊版面） ──
+const V2KEY = 'jf_att_v2', TABKEY = 'jf_att_tab';
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let v2 = false, v2Tab = 'leave', v2View = 'mgr', sumTimer = 0, sumTok = 0;
+function sumSoon() { if (!v2) return; clearTimeout(sumTimer); sumTimer = setTimeout(renderSum, 350); }
+function setupV2() {
+  const st = document.createElement('style');
+  st.textContent = `.ab-v2bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:-6px 0 12px;font-size:13px}
+.ab-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}@media(max-width:700px){.ab-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ab-sumc{background:var(--surface2);border:1px solid transparent;border-radius:10px;padding:10px 12px;cursor:pointer;text-align:left;color:inherit;font:inherit}.ab-sumc:hover{border-color:#2E75B6}.ab-sumc span{display:block;font-size:12px;color:var(--text-muted)}.ab-sumc b{display:block;font-size:20px;margin-top:2px}.ab-sumc small{font-size:11px;color:var(--text-muted)}
+.ab-sumc.w{border-color:#8a6d1a}.ab-sumc.w b{color:#e8c14a}
+.ab-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border,#2a3a55);margin-bottom:14px}.ab-tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--text-muted);padding:8px 16px;font-size:14px;cursor:pointer}.ab-tabs button.on{color:inherit;border-bottom-color:#2E75B6;font-weight:600}
+.ab-flash{animation:abfl 1.2s}@keyframes abfl{0%{box-shadow:0 0 0 2px #2E75B6}100%{box-shadow:none}}`;
+  document.head.appendChild(st);
+  const P = $('panel-att'), note = P.querySelector('.ab-note');
+  const bar = document.createElement('div'); bar.className = 'ab-v2bar';
+  bar.innerHTML = `<label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="abV2"> 🧪 試用新版面</label>
+    <span id="abV2ViewBox" hidden>｜摘要卡預覽：<select class="dr-in" id="abV2View" style="width:auto;display:inline-block"><option value="mgr">管理者</option></select></span>`;
+  note.after(bar);
+  const sum = document.createElement('div'); sum.className = 'ab-sum'; sum.id = 'abSum'; sum.hidden = true;
+  const tabs = document.createElement('div'); tabs.className = 'ab-tabs'; tabs.id = 'abTabs'; tabs.hidden = true;
+  tabs.innerHTML = '<button data-t="leave">請假</button><button data-t="ot">加班</button><button data-t="mgr">管理</button>';
+  $('abErr').after(sum); sum.after(tabs);
+  const card = id => $(id).closest('.card');
+  const formCard = card('abSubmit');
+  const map = [[formCard, 'leave'], [card('abList'), 'leave'], [card('abCard'), 'leave'], [card('abOt'), 'ot'], [card('abCyc'), 'mgr'], [card('abMailTo'), 'mgr'], [card('abStaff'), 'mgr']];
+  map.forEach(([c, t]) => c.dataset.abPane = t);
+  const addBtn = document.createElement('button'); addBtn.className = 'btn btn-primary btn-sm'; addBtn.id = 'abAddBtn'; addBtn.hidden = true; addBtn.textContent = '＋ 請假／代請';
+  card('abList').querySelector('.card-title .ab-row').prepend(addBtn);
+  addBtn.onclick = () => { formCard.hidden = !formCard.hidden; addBtn.textContent = formCard.hidden ? '＋ 請假／代請' : '收起請假單'; if (!formCard.hidden) formCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const fTitle = formCard.querySelector('.card-title'); const close = document.createElement('button'); close.className = 'btn btn-ghost btn-sm'; close.textContent = '收起'; close.dataset.v2only = '1'; close.hidden = true;
+  close.onclick = () => { formCard.hidden = true; addBtn.textContent = '＋ 請假／代請'; }; fTitle.appendChild(close);
+  tabs.querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+  $('abV2').onchange = () => { lsSet(V2KEY, $('abV2').checked ? '1' : '0'); applyV2(); };
+  $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); renderSum(); };
+  sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+  v2Tab = lsGet(TABKEY) || 'leave'; $('abV2').checked = lsGet(V2KEY) === '1'; applyV2();
+}
+function applyV2() {
+  v2 = $('abV2').checked; const P = $('panel-att');
+  $('abSum').hidden = !v2; $('abTabs').hidden = !v2; $('abAddBtn').hidden = !v2; $('abV2ViewBox').hidden = !v2;
+  P.querySelectorAll('[data-v2only]').forEach(x => x.hidden = !v2);
+  if (v2) { $('abSubmit').closest('.card').hidden = true; showTab(v2Tab); fillViewSel(); renderSum(); }
+  else { P.querySelectorAll('[data-ab-pane]').forEach(c => c.hidden = false); }
+}
+function fillViewSel() {
+  const el = $('abV2View'), cur = el.value || 'mgr';
+  el.innerHTML = '<option value="mgr">管理者</option>' + members().map(([uid, u]) => `<option value="${uid}">工程師：${esc(u.name || u.email)}</option>`).join('');
+  el.value = [...el.options].some(o => o.value === cur) ? cur : 'mgr'; v2View = el.value;
+}
+function showTab(t) {
+  if (v2View !== 'mgr' && t === 'mgr') t = 'leave';
+  v2Tab = t; lsSet(TABKEY, t);
+  $('abTabs').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.t === t); b.hidden = b.dataset.t === 'mgr' && v2View !== 'mgr'; });
+  const form = $('abSubmit').closest('.card');
+  $('panel-att').querySelectorAll('[data-ab-pane]').forEach(c => { if (c === form) { if (t !== 'leave') c.hidden = true; return; } c.hidden = c.dataset.abPane !== t; });
+}
+function go(where) {
+  const [t, target, f] = where.split(':'); showTab(t);
+  if (f !== undefined && $('abListFilter')) { $('abListFilter').value = f; renderList(); }
+  const el = $(target); if (el) { const c = el.closest('.card'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('ab-flash'); void c.offsetWidth; c.classList.add('ab-flash'); }
+}
+const sc = (label, val, sub, goTo, warn) => `<button class="ab-sumc${warn ? ' w' : ''}" data-go="${goTo}"><span>${label}</span><b>${val}</b><small>${sub || '&nbsp;'}</small></button>`;
+async function renderSum() {
+  if (!v2 || !$('abSum')) return;
+  const tok = ++sumTok, X = ctx(), td = today(), cyc = A.cycleOf(td < A.OT_START ? A.OT_START : td), L = leaves();
+  if (v2View === 'mgr') {
+    const pend = L.filter(l => l.st === 'pending');
+    const off = L.filter(l => A.COUNTED(l.st) && l.start.slice(0, 10) <= td && l.end.slice(0, 10) >= td);
+    const offN = [...new Set(off.map(l => uname(l.uid)))];
+    const prev = A.cycleByKey((() => { const d = new Date(+cyc.key.slice(0, 4), +cyc.key.slice(5) - 2, 1); return `${d.getFullYear()}-${A.pad(d.getMonth() + 1)}`; })());
+    const pc = (B.cycles || {})[prev.key] || {}, sendDay = A.addDays(prev.to, 3);
+    const sent = pc._sent ? '已寄出' : prev.to < A.OT_START ? '—' : td > prev.to ? '待寄' : '—';
+    const html0 = (tot, unp) => sc('待核准假單', pend.length + ' 張', pend.length ? (canApprove ? '點擊前往核准' : '主管核准') : '目前沒有', 'leave:abList:pending', pend.length > 0)
+      + sc('今日請假', offN.length ? esc(offN.slice(0, 2).join('、')) + (offN.length > 2 ? ` 等 ${offN.length} 人` : '') : '無', fmtD(td), 'leave:abList:')
+      + sc('本期加班（全員）', tot, unp ? `${unp} 人有未選` : cyc.label, 'ot:abOt', unp > 0)
+      + sc('上期加班單', sent, prev.to < A.OT_START ? '' : `${prev.label}・${fmtD(sendDay).slice(5)} 自動寄`, 'mgr:abCyc', sent === '待寄');
+    $('abSum').innerHTML = html0('…', 0);
+    let tot = 0, unp = 0;
+    try { for (const [uid] of members()) { const v = await X.otView(uid, cyc); tot += v.T.total; if (v.T.unpicked) unp++; } } catch { return; }
+    if (tok === sumTok) $('abSum').innerHTML = html0(Math.round(tot * 10) / 10 + ' h', unp);
+  } else {
+    const uid = v2View, Y = curYear(), b = X.balances(uid, Y), hire = hireOf(uid);
+    const pend = L.filter(l => l.uid === uid && l.st === 'pending').length;
+    const html0 = (comp, unp) => sc('特休剩餘', hire ? b.annual + ' h' : '—', hire ? `${A.attYear(Y).label} 核給 ${b.ent.hours} h` : '尚未設定到職日', 'leave:abCard')
+      + sc('補休剩餘', comp, '本期 24 日前休完', 'ot:abOt')
+      + sc('待核准假單', pend + ' 張', pend ? '等主管核准' : '目前沒有', 'leave:abList', false)
+      + sc('加班待選', unp, unp === '…' ? '' : unp ? '選加班費或補休' : '都選好了', 'ot:abOt', typeof unp === 'string' && unp !== '…' && unp !== '0 天');
+    $('abSum').innerHTML = html0('…', '…');
+    try { const v = await X.otView(uid, cyc), comp = Math.round((v.T.comp.earned - v.T.comp.used) * 10) / 10;
+      if (tok === sumTok) $('abSum').innerHTML = html0(comp + ' h', v.T.unpicked + ' 天'); } catch {}
+  }
 }
