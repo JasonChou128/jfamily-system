@@ -395,7 +395,7 @@ function setupV2() {
   close.onclick = () => { formCard.hidden = true; addBtn.textContent = '＋ 請假／代請'; }; fTitle.appendChild(close);
   tabs.querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
   $('abV2').onchange = () => { lsSet(V2KEY, $('abV2').checked ? '1' : '0'); applyV2(); };
-  $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); renderSum(); };
+  $('abV2View').onchange = () => { v2View = $('abV2View').value; if (v2View !== 'mgr') ['abWho', 'abCardWho', 'abOtWho'].forEach(id => { $(id).value = v2View; $(id).dispatchEvent(new Event('change')); }); renderList(); renderCard(); renderForm(); loadOt(); showTab(v2Tab); renderSum(); };
   sum.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
   v2Tab = lsGet(TABKEY) || 'leave'; $('abV2').checked = lsGet(V2KEY) === '1'; applyV2();
 }
@@ -448,9 +448,9 @@ async function renderSum() {
     const html0 = (comp, unp) => sc('特休剩餘', hire ? b.annual + ' h' : '—', hire ? `${A.attYear(Y).label} 核給 ${b.ent.hours} h` : '尚未設定到職日', 'leave:abCard')
       + sc('補休剩餘', comp, '本期 24 日前休完', 'ot:abOt')
       + sc('待核准假單', pend + ' 張', pend ? '等主管核准' : '目前沒有', 'leave:abList', false)
-      + sc('加班待選', unp, unp === '…' ? '' : unp ? '選加班費或補休' : '都選好了', 'ot:abOt', typeof unp === 'string' && unp !== '…' && unp !== '0 天');
-    $('abSum').innerHTML = html0('…', '…');
+      + sc('加班待選', unp === null ? '…' : unp + ' 天', unp === null ? '' : unp ? '選加班費或補休' : '都選好了', 'ot:abOt', unp > 0);
+    $('abSum').innerHTML = html0('…', null);
     try { const v = await X.otView(uid, cyc), comp = Math.round((v.T.comp.earned - v.T.comp.used) * 10) / 10;
-      if (tok === sumTok) $('abSum').innerHTML = html0(comp + ' h', v.T.unpicked + ' 天'); } catch {}
+      if (tok === sumTok) $('abSum').innerHTML = html0(comp + ' h', v.T.unpicked); } catch {}
   }
 }
